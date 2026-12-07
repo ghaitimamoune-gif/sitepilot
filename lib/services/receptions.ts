@@ -74,6 +74,23 @@ export async function creerReception(
   const [f] = await db.select().from(schema.fournisseurs).where(eq(schema.fournisseurs.id, options.fournisseurId));
   if (!f) throw new Error("Fournisseur introuvable.");
   const achatDirect = options.achatDirect ?? f.achatDirect;
+  // Une réception déjà commencée aujourd'hui pour ce fournisseur est reprise, pas dupliquée
+  // (sinon chaque appui sur « Réceptionner » laissait une réception inachevée de plus).
+  const [enCours] = await db
+    .select({ id: schema.receptions.id })
+    .from(schema.receptions)
+    .where(
+      and(
+        eq(schema.receptions.fournisseurId, f.id),
+        eq(schema.receptions.date, journeeExploitation()),
+        eq(schema.receptions.statut, "brouillon"),
+        eq(schema.receptions.achatDirect, achatDirect),
+        isNull(schema.receptions.rectifieId),
+      ),
+    )
+    .orderBy(desc(schema.receptions.id))
+    .limit(1);
+  if (enCours) return enCours.id;
   // Commande attendue la plus ancienne de ce fournisseur, si elle existe.
   const [attendue] = achatDirect
     ? []

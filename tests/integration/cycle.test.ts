@@ -175,6 +175,8 @@ describe.skipIf(!disponible)("cycle complet comptage, commande, réception", () 
   it("réception à l'aveugle : aucune quantité commandée avant validation, photo obligatoire", async () => {
     maintenant("2026-11-07T08:30:00+01:00");
     const id = await creerReception(manager, { fournisseurId: boucher, parSuppleant: false });
+    // Appuyer de nouveau sur « Réceptionner » reprend la réception commencée.
+    expect(await creerReception(manager, { fournisseurId: boucher, parSuppleant: false })).toBe(id);
     const vue0 = (await receptionVue(id))!;
     expect(vue0.reception.commandeId).toBe(commandeViande);
     expect(vue0.lignes).toHaveLength(0);
