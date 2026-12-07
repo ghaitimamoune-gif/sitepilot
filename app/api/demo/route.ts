@@ -1,7 +1,8 @@
-import { sql } from "drizzle-orm";
-import { db } from "@/lib/db";
+import { desc, eq, sql } from "drizzle-orm";
+import { db, schema } from "@/lib/db";
 import { secretsEgaux } from "@/lib/auth/crypto";
-import { FUSEAU } from "@/lib/dates";
+import { FUSEAU, heureLocale, journeeExploitation } from "@/lib/dates";
+import { decalageHorlogeJours } from "@/lib/horloge";
 import { chargerDemo, nombrePostes, viderBase } from "@/lib/demo/charger";
 
 export const runtime = "nodejs";
@@ -15,7 +16,11 @@ export const maxDuration = 300;
  *
  *   POST /api/demo?action=etat       état de la base (sessions en cours, verrous, nombre de postes)
  *   POST /api/demo?action=liberer    termine les sessions bloquées depuis plus d'une minute
- *   POST /api/demo?action=charger    vide la base puis charge les données de démonstration
+ *   POST /api/demo?action=charger    vide la base puis charge les données de démonstration (à la
+ *                                    date du serveur, horloge de test comprise) ; les téléphones
+ *                                    enrôlés, le code d'enrôlement et les remarques sont gardés
+ *   POST /api/demo?action=retours    remarques envoyées par 💬 depuis l'application
+ *   POST /api/demo?action=activite   dernières actions enregistrées au journal
  */
 export async function POST(req: Request) {
   if (process.env.MODE_DEMO !== "1") return new Response("Introuvable", { status: 404 });
@@ -40,13 +45,20 @@ export async function POST(req: Request) {
       try {
         if (action === "etat") await etat(log);
         else if (action === "liberer") await liberer(log);
+        else if (action === "retours") await retours(log);
+        else if (action === "activite") await activite(log);
         else if (action === "charger") {
           await liberer(log);
-          log(`Tables vidées : ${await viderBase()}`);
+          // Même code d'enrôlement qu'avant : les téléphones déjà enrôlés le restent, les autres aussi.
+          const ancienCode = (await nombrePostes()) ? await codeEnrolement() : null;
+          log(`Tables vidées : ${await viderBase()} (téléphones enrôlés et remarques conservés)`);
           const r = await chargerDemo(log);
+          if (ancienCode) {
+            await db.update(schema.parametres).set({ valeur: ancienCode }).where(eq(schema.parametres.cle, "code_enrolement"));
+          }
           log("Base de démonstration prête.");
           log(`Journée d'exploitation : ${r.journee}`);
-          log(`Code d'enrôlement : ${r.codeEnrolement}`);
+          log(`Code d'enrôlement : ${ancienCode ?? r.codeEnrolement}`);
           log(`Postes créés : ${r.postes.length}`);
         } else log(`Action inconnue : ${action}`);
       } catch (e) {
@@ -62,8 +74,14 @@ export async function POST(req: Request) {
   });
 }
 
+async function codeEnrolement(): Promise<string | null> {
+  const [c] = await db.select().from(schema.parametres).where(eq(schema.parametres.cle, "code_enrolement"));
+  return c?.valeur ?? null;
+}
+
 async function etat(log: (m: string) => void) {
   log(`Fuseau : ${FUSEAU} (tables ${process.versions.tz ?? "?"}), région ${process.env.VERCEL_REGION ?? "?"}`);
+  log(`Horloge : journée ${journeeExploitation()} ${heureLocale()}, décalage de test ${decalageHorlogeJours()} jour(s)`);
   log(`Postes en base : ${(await nombrePostes()) ?? "tables absentes"}`);
   const sessions = (await db.execute(sql`
     select pid, usename, state,
@@ -98,4 +116,38 @@ async function liberer(log: (m: string) => void) {
       and state in ('active', 'idle in transaction', 'idle in transaction (aborted)')
       and now() - coalesce(xact_start, query_start) > interval '60 seconds'`)) as unknown as { pid: number; ok: boolean; state: string | null }[];
   log(r.length === 0 ? "Aucune session bloquée." : `Sessions bloquées terminées : ${r.map((s) => `${s.pid} (${s.state}) ${s.ok ? "ok" : "refusé"}`).join(", ")}`);
+}
+
+async function retours(log: (m: string) => void) {
+  const rows = await db
+    .select({
+      id: schema.retours.id,
+      creeLe: schema.retours.creeLe,
+      page: schema.retours.page,
+      texte: schema.retours.texte,
+      traite: schema.retours.traite,
+      poste: schema.postes.nom,
+      prenom: schema.personnes.prenom,
+    })
+    .from(schema.retours)
+    .leftJoin(schema.postes, eq(schema.postes.id, schema.retours.posteId))
+    .leftJoin(schema.personnes, eq(schema.personnes.id, schema.retours.personneId))
+    .orderBy(schema.retours.creeLe);
+  log(`Remarques : ${rows.length}`);
+  for (const r of rows) {
+    log(`#${r.id} ${r.creeLe.toISOString()} ${r.traite ? "[traitée] " : ""}${r.poste ?? "?"} / ${r.prenom ?? "?"} sur ${r.page}`);
+    for (const ligne of r.texte.split("\n")) log(`    ${ligne}`);
+  }
+}
+
+async function activite(log: (m: string) => void) {
+  const rows = await db
+    .select({ at: schema.journal.at, entite: schema.journal.entite, action: schema.journal.action, poste: schema.postes.nom, prenom: schema.personnes.prenom })
+    .from(schema.journal)
+    .leftJoin(schema.postes, eq(schema.postes.id, schema.journal.posteId))
+    .leftJoin(schema.personnes, eq(schema.personnes.id, schema.journal.personneId))
+    .orderBy(desc(schema.journal.at))
+    .limit(40);
+  log(`Dernières actions (${rows.length}) :`);
+  for (const r of rows) log(`  ${r.at.toISOString()} ${r.poste ?? "-"} / ${r.prenom ?? "-"} : ${r.entite} ${r.action}`);
 }

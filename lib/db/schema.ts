@@ -21,6 +21,13 @@ import {
   uniqueIndex,
 } from "drizzle-orm/pg-core";
 
+/**
+ * Horodatages posés par l'application plutôt que par la base : ils suivent l'horloge du serveur,
+ * y compris l'horloge avancée de la version de test (lib/horloge.ts). Le DEFAULT now() de la base
+ * reste en place pour les insertions faites directement en SQL.
+ */
+const maintenant = () => new Date();
+
 // ---------------------------------------------------------------------------
 // Énumérations
 // ---------------------------------------------------------------------------
@@ -181,7 +188,7 @@ export const postes = pgTable("postes", {
   planNettoyage: boolean("plan_nettoyage").notNull().default(false),
   actif: boolean("actif").notNull().default(true),
   ordre: integer("ordre").notNull().default(100),
-  creeLe: timestamp("cree_le", { withTimezone: true }).notNull().defaultNow(),
+  creeLe: timestamp("cree_le", { withTimezone: true }).notNull().defaultNow().$defaultFn(maintenant),
 });
 
 export const personnes = pgTable(
@@ -195,8 +202,8 @@ export const personnes = pgTable(
     prenomNorm: text("prenom_norm").notNull(),
     archivee: boolean("archivee").notNull().default(false),
     fusionneeDans: integer("fusionnee_dans"),
-    premiereConnexion: timestamp("premiere_connexion", { withTimezone: true }).notNull().defaultNow(),
-    derniereConnexion: timestamp("derniere_connexion", { withTimezone: true }).notNull().defaultNow(),
+    premiereConnexion: timestamp("premiere_connexion", { withTimezone: true }).notNull().defaultNow().$defaultFn(maintenant),
+    derniereConnexion: timestamp("derniere_connexion", { withTimezone: true }).notNull().defaultNow().$defaultFn(maintenant),
   },
   (t) => [uniqueIndex("personnes_poste_prenom_idx").on(t.posteId, t.prenomNorm)],
 );
@@ -205,8 +212,8 @@ export const appareils = pgTable("appareils", {
   id: serial("id").primaryKey(),
   jetonHash: text("jeton_hash").notNull().unique(),
   libelle: text("libelle"),
-  enroleLe: timestamp("enrole_le", { withTimezone: true }).notNull().defaultNow(),
-  dernierVuLe: timestamp("dernier_vu_le", { withTimezone: true }).notNull().defaultNow(),
+  enroleLe: timestamp("enrole_le", { withTimezone: true }).notNull().defaultNow().$defaultFn(maintenant),
+  dernierVuLe: timestamp("dernier_vu_le", { withTimezone: true }).notNull().defaultNow().$defaultFn(maintenant),
   revoque: boolean("revoque").notNull().default(false),
 });
 
@@ -222,8 +229,8 @@ export const sessions = pgTable("sessions", {
   appareilId: integer("appareil_id")
     .notNull()
     .references(() => appareils.id),
-  creeLe: timestamp("cree_le", { withTimezone: true }).notNull().defaultNow(),
-  derniereActivite: timestamp("derniere_activite", { withTimezone: true }).notNull().defaultNow(),
+  creeLe: timestamp("cree_le", { withTimezone: true }).notNull().defaultNow().$defaultFn(maintenant),
+  derniereActivite: timestamp("derniere_activite", { withTimezone: true }).notNull().defaultNow().$defaultFn(maintenant),
   fermeeLe: timestamp("fermee_le", { withTimezone: true }),
 });
 
@@ -245,7 +252,7 @@ export const invitations = pgTable(
     annuleeLe: timestamp("annulee_le", { withTimezone: true }),
     creeParPosteId: integer("cree_par_poste_id"),
     creeParPersonneId: integer("cree_par_personne_id"),
-    creeLe: timestamp("cree_le", { withTimezone: true }).notNull().defaultNow(),
+    creeLe: timestamp("cree_le", { withTimezone: true }).notNull().defaultNow().$defaultFn(maintenant),
   },
   (t) => [uniqueIndex("invitations_jeton_idx").on(t.jetonHash)],
 );
@@ -258,7 +265,7 @@ export const tentativesPin = pgTable(
       .notNull()
       .references(() => appareils.id),
     reussie: boolean("reussie").notNull(),
-    at: timestamp("at", { withTimezone: true }).notNull().defaultNow(),
+    at: timestamp("at", { withTimezone: true }).notNull().defaultNow().$defaultFn(maintenant),
   },
   (t) => [index("tentatives_appareil_idx").on(t.appareilId, t.at)],
 );
@@ -272,7 +279,7 @@ export const parametres = pgTable("parametres", {
   valeur: text("valeur").notNull(),
   libelle: text("libelle"),
   modifiePar: text("modifie_par"),
-  modifieLe: timestamp("modifie_le", { withTimezone: true }).notNull().defaultNow(),
+  modifieLe: timestamp("modifie_le", { withTimezone: true }).notNull().defaultNow().$defaultFn(maintenant),
 });
 
 export const calendrier = pgTable("calendrier", {
@@ -326,7 +333,7 @@ export const articles = pgTable(
     statut: statutFicheEnum("statut").notNull().default("actif"),
     aConfirmer: boolean("a_confirmer").notNull().default(false),
     creeParPosteId: integer("cree_par_poste_id"),
-    creeLe: timestamp("cree_le", { withTimezone: true }).notNull().defaultNow(),
+    creeLe: timestamp("cree_le", { withTimezone: true }).notNull().defaultNow().$defaultFn(maintenant),
   },
   (t) => [uniqueIndex("articles_nom_idx").on(t.nom)],
 );
@@ -346,7 +353,7 @@ export const fournisseurs = pgTable("fournisseurs", {
   achatDirect: boolean("achat_direct").notNull().default(false),
   statut: statutFicheEnum("statut").notNull().default("actif"),
   creeParPosteId: integer("cree_par_poste_id"),
-  creeLe: timestamp("cree_le", { withTimezone: true }).notNull().defaultNow(),
+  creeLe: timestamp("cree_le", { withTimezone: true }).notNull().defaultNow().$defaultFn(maintenant),
 });
 
 export const articleFournisseurs = pgTable(
@@ -383,7 +390,7 @@ export const prix = pgTable(
     photoId: integer("photo_id"),
     saisiParPosteId: integer("saisi_par_poste_id"),
     saisiParPersonneId: integer("saisi_par_personne_id"),
-    creeLe: timestamp("cree_le", { withTimezone: true }).notNull().defaultNow(),
+    creeLe: timestamp("cree_le", { withTimezone: true }).notNull().defaultNow().$defaultFn(maintenant),
   },
   (t) => [index("prix_af_date_idx").on(t.articleFournisseurId, t.date)],
 );
@@ -413,7 +420,7 @@ export const coefficients = pgTable(
     valeurPerso: numeric("valeur_perso", { precision: 12, scale: 4 }),
     fige: boolean("fige").notNull().default(false),
     periodeMesure: text("periode_mesure"),
-    modifieLe: timestamp("modifie_le", { withTimezone: true }).notNull().defaultNow(),
+    modifieLe: timestamp("modifie_le", { withTimezone: true }).notNull().defaultNow().$defaultFn(maintenant),
   },
   (t) => [uniqueIndex("coef_produit_type_idx").on(t.produitId, t.typeJournee)],
 );
@@ -429,7 +436,7 @@ export const coefficientsProposes = pgTable("coefficients_proposes", {
   nouvelleValeur: numeric("nouvelle_valeur", { precision: 12, scale: 4 }).notNull(),
   periode: text("periode"),
   statut: text("statut").notNull().default("en_attente"),
-  creeLe: timestamp("cree_le", { withTimezone: true }).notNull().defaultNow(),
+  creeLe: timestamp("cree_le", { withTimezone: true }).notNull().defaultNow().$defaultFn(maintenant),
   decideLe: timestamp("decide_le", { withTimezone: true }),
   decideParPosteId: integer("decide_par_poste_id"),
 });
@@ -473,7 +480,7 @@ export const previsionsCa = pgTable("previsions_ca", {
   origine: origineCaEnum("origine").notNull(),
   saisiParPosteId: integer("saisi_par_poste_id"),
   saisiParPersonneId: integer("saisi_par_personne_id"),
-  modifieLe: timestamp("modifie_le", { withTimezone: true }).notNull().defaultNow(),
+  modifieLe: timestamp("modifie_le", { withTimezone: true }).notNull().defaultNow().$defaultFn(maintenant),
 });
 
 export const cloturesJournee = pgTable("clotures_journee", {
@@ -490,7 +497,7 @@ export const cloturesJournee = pgTable("clotures_journee", {
   rapport: text("rapport"),
   posteId: integer("poste_id"),
   personneId: integer("personne_id"),
-  modifieLe: timestamp("modifie_le", { withTimezone: true }).notNull().defaultNow(),
+  modifieLe: timestamp("modifie_le", { withTimezone: true }).notNull().defaultNow().$defaultFn(maintenant),
 });
 
 export const importsVentes = pgTable("imports_ventes", {
@@ -504,7 +511,7 @@ export const importsVentes = pgTable("imports_ventes", {
   lignesIgnorees: integer("lignes_ignorees").notNull().default(0),
   posteId: integer("poste_id"),
   personneId: integer("personne_id"),
-  creeLe: timestamp("cree_le", { withTimezone: true }).notNull().defaultNow(),
+  creeLe: timestamp("cree_le", { withTimezone: true }).notNull().defaultNow().$defaultFn(maintenant),
 });
 
 export const ventes = pgTable(
@@ -558,7 +565,7 @@ export const mouvementsStock = pgTable(
     articleId: integer("article_id")
       .notNull()
       .references(() => articles.id),
-    at: timestamp("at", { withTimezone: true }).notNull().defaultNow(),
+    at: timestamp("at", { withTimezone: true }).notNull().defaultNow().$defaultFn(maintenant),
     nature: natureMouvementEnum("nature").notNull(),
     /** Quantité signée dans l'unité de comptage. Pour un comptage : écart appliqué. */
     quantite: numeric("quantite", { precision: 14, scale: 4 }).notNull(),
@@ -585,7 +592,7 @@ export const comptages = pgTable("comptages", {
   personneId: integer("personne_id").notNull(),
   statut: statutComptageEnum("statut").notNull().default("en_cours"),
   modeConsommation: text("mode_consommation"),
-  creeLe: timestamp("cree_le", { withTimezone: true }).notNull().defaultNow(),
+  creeLe: timestamp("cree_le", { withTimezone: true }).notNull().defaultNow().$defaultFn(maintenant),
   valideLe: timestamp("valide_le", { withTimezone: true }),
 });
 
@@ -622,7 +629,7 @@ export const pertes = pgTable("pertes", {
   valeur: numeric("valeur", { precision: 12, scale: 2 }),
   posteId: integer("poste_id").notNull(),
   personneId: integer("personne_id").notNull(),
-  creeLe: timestamp("cree_le", { withTimezone: true }).notNull().defaultNow(),
+  creeLe: timestamp("cree_le", { withTimezone: true }).notNull().defaultNow().$defaultFn(maintenant),
 });
 
 export const commandes = pgTable("commandes", {
@@ -643,8 +650,8 @@ export const commandes = pgTable("commandes", {
   message: text("message"),
   creeParPosteId: integer("cree_par_poste_id"),
   creeParPersonneId: integer("cree_par_personne_id"),
-  creeLe: timestamp("cree_le", { withTimezone: true }).notNull().defaultNow(),
-  modifieLe: timestamp("modifie_le", { withTimezone: true }).notNull().defaultNow(),
+  creeLe: timestamp("cree_le", { withTimezone: true }).notNull().defaultNow().$defaultFn(maintenant),
+  modifieLe: timestamp("modifie_le", { withTimezone: true }).notNull().defaultNow().$defaultFn(maintenant),
 });
 
 export const commandeLignes = pgTable(
@@ -693,7 +700,7 @@ export const receptions = pgTable("receptions", {
   reserve: text("reserve"),
   rectifieId: integer("rectifie_id"),
   motifRectification: text("motif_rectification"),
-  creeLe: timestamp("cree_le", { withTimezone: true }).notNull().defaultNow(),
+  creeLe: timestamp("cree_le", { withTimezone: true }).notNull().defaultNow().$defaultFn(maintenant),
   valideeLe: timestamp("validee_le", { withTimezone: true }),
 });
 
@@ -714,7 +721,7 @@ export const receptionLignes = pgTable(
     etat: etatLigneReceptionEnum("etat"),
     prixHt: numeric("prix_ht", { precision: 12, scale: 4 }),
     tvaPct: numeric("tva_pct", { precision: 6, scale: 3 }),
-    saisiLe: timestamp("saisi_le", { withTimezone: true }).notNull().defaultNow(),
+    saisiLe: timestamp("saisi_le", { withTimezone: true }).notNull().defaultNow().$defaultFn(maintenant),
   },
   (t) => [uniqueIndex("reception_ligne_idx").on(t.receptionId, t.articleId)],
 );
@@ -726,7 +733,7 @@ export const ruptures = pgTable("ruptures", {
     .references(() => articles.id),
   signaleeParPosteId: integer("signalee_par_poste_id").notNull(),
   signaleeParPersonneId: integer("signalee_par_personne_id").notNull(),
-  signaleeLe: timestamp("signalee_le", { withTimezone: true }).notNull().defaultNow(),
+  signaleeLe: timestamp("signalee_le", { withTimezone: true }).notNull().defaultNow().$defaultFn(maintenant),
   leveeLe: timestamp("levee_le", { withTimezone: true }),
   commentaire: text("commentaire"),
 });
@@ -740,7 +747,7 @@ export const photos = pgTable(
     chemin: text("chemin").notNull(),
     mime: text("mime").notNull().default("image/jpeg"),
     taille: integer("taille").notNull().default(0),
-    priseLe: timestamp("prise_le", { withTimezone: true }).notNull().defaultNow(),
+    priseLe: timestamp("prise_le", { withTimezone: true }).notNull().defaultNow().$defaultFn(maintenant),
     posteId: integer("poste_id"),
     personneId: integer("personne_id"),
     /** Conservation : date au-delà de laquelle le fichier peut être purgé. */
@@ -819,7 +826,7 @@ export const taches = pgTable(
     remonteeNiveau: integer("remontee_niveau").notNull().default(0),
     remonteeLe: timestamp("remontee_le", { withTimezone: true }),
     reporteeDe: integer("reportee_de"),
-    creeLe: timestamp("cree_le", { withTimezone: true }).notNull().defaultNow(),
+    creeLe: timestamp("cree_le", { withTimezone: true }).notNull().defaultNow().$defaultFn(maintenant),
   },
   (t) => [
     index("taches_poste_journee_idx").on(t.posteId, t.journee),
@@ -844,7 +851,7 @@ export const alertes = pgTable(
     roles: text("roles").array().notNull().default([]),
     /** Alerte adressée à un poste précis (en plus des rôles). */
     posteId: integer("poste_id"),
-    creeLe: timestamp("cree_le", { withTimezone: true }).notNull().defaultNow(),
+    creeLe: timestamp("cree_le", { withTimezone: true }).notNull().defaultNow().$defaultFn(maintenant),
     traiteeParPosteId: integer("traitee_par_poste_id"),
     traiteeParPersonneId: integer("traitee_par_personne_id"),
     traiteeLe: timestamp("traitee_le", { withTimezone: true }),
@@ -859,7 +866,7 @@ export const journal = pgTable(
   "journal",
   {
     id: serial("id").primaryKey(),
-    at: timestamp("at", { withTimezone: true }).notNull().defaultNow(),
+    at: timestamp("at", { withTimezone: true }).notNull().defaultNow().$defaultFn(maintenant),
     posteId: integer("poste_id"),
     personneId: integer("personne_id"),
     entite: text("entite").notNull(),
@@ -879,10 +886,10 @@ export const retours = pgTable("retours", {
   posteId: integer("poste_id"),
   personneId: integer("personne_id"),
   traite: boolean("traite").notNull().default(false),
-  creeLe: timestamp("cree_le", { withTimezone: true }).notNull().defaultNow(),
+  creeLe: timestamp("cree_le", { withTimezone: true }).notNull().defaultNow().$defaultFn(maintenant),
 });
 
 export const tachesJob = pgTable("taches_job", {
   cle: text("cle").primaryKey(),
-  derniereExecution: timestamp("derniere_execution", { withTimezone: true }).notNull().defaultNow(),
+  derniereExecution: timestamp("derniere_execution", { withTimezone: true }).notNull().defaultNow().$defaultFn(maintenant),
 });

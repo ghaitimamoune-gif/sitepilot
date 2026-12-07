@@ -27,9 +27,17 @@ export interface ResultatDemo {
   postes: { nom: string; pin: string }[];
 }
 
-/** Vide toutes les tables de l'application (le schéma et l'historique des migrations sont conservés). */
+/** Tables gardées par un rechargement : téléphones enrôlés et remarques envoyées par 💬. */
+const TABLES_CONSERVEES = new Set(["appareils", "retours"]);
+
+/**
+ * Vide les tables de l'application (le schéma et l'historique des migrations sont conservés).
+ * Les téléphones enrôlés et les remarques de recette sont gardés (aucune clé étrangère vers
+ * les autres tables) : on recharge la démonstration sans réenrôler les téléphones.
+ */
 export async function viderBase(): Promise<number> {
-  const tables = (await db.execute(sql`select tablename from pg_tables where schemaname = 'public'`)) as unknown as { tablename: string }[];
+  const toutes = (await db.execute(sql`select tablename from pg_tables where schemaname = 'public'`)) as unknown as { tablename: string }[];
+  const tables = toutes.filter((t) => !TABLES_CONSERVEES.has(t.tablename));
   if (tables.length === 0) return 0;
   await db.execute(sql.raw(`TRUNCATE ${tables.map((t) => `"public"."${t.tablename}"`).join(", ")} RESTART IDENTITY CASCADE`));
   return tables.length;
