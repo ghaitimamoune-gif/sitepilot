@@ -86,7 +86,7 @@ export interface SaisieCloture {
   caRealise: number;
   caMidi?: number | null;
   caSoir?: number | null;
-  couverts?: number | null;
+  tickets?: number | null;
   especes?: number | null;
   carte?: number | null;
   manquant?: number | null;
@@ -104,7 +104,8 @@ export async function cloturerJournee(acteur: Acteur, date: ISODate, s: SaisieCl
     caRealise: String(caRealise),
     caMidi: s.caMidi == null ? null : String(s.caMidi),
     caSoir: s.caSoir == null ? null : String(s.caSoir),
-    couverts: s.couverts ?? null,
+    // Le nombre de tickets importé de la caisse est gardé si la manager ne le saisit pas.
+    tickets: s.tickets ?? existante?.tickets ?? null,
     especes: s.especes == null ? null : String(s.especes),
     carte: s.carte == null ? null : String(s.carte),
     manquant: s.manquant == null ? null : String(s.manquant),
@@ -167,7 +168,7 @@ export async function composerRapport(date: ISODate): Promise<string> {
   if (c) {
     l.push(`CA réalisé : ${fmtDH(c.caRealise)} (prévu ${fmtDH(prev.ca)}${prev.ca > 0 ? `, ${Number(c.caRealise) >= prev.ca ? "+" : ""}${(((Number(c.caRealise) - prev.ca) / prev.ca) * 100).toFixed(0)} %` : ""})`);
     if (c.caMidi !== null || c.caSoir !== null) l.push(`Midi ${fmtDH(c.caMidi)} · Soir ${fmtDH(c.caSoir)}`);
-    if (c.couverts !== null) l.push(`Couverts : ${c.couverts}`);
+    if (c.tickets !== null) l.push(`Tickets : ${c.tickets}${Number(c.caRealise) > 0 && c.tickets > 0 ? ` (panier moyen ${fmtDH(Number(c.caRealise) / c.tickets)})` : ""}`);
     l.push(`Espèces ${fmtDH(c.especes)} · Carte ${fmtDH(c.carte)} · Manquant ${fmtDH(c.manquant)}`);
     if (c.faitMarquant) l.push(`Fait marquant : ${c.faitMarquant}`);
   } else {

@@ -37,7 +37,11 @@ export function EcranComptage({
   modeConsommation: "import" | "estime" | null;
 }) {
   const [recherche, setRecherche] = useState("");
-  const saisies = lignes.filter((l) => l.quantiteComptee !== null).length;
+  // Quantités enregistrées, tenues à jour à chaque saisie : le compteur et le bouton de
+  // validation ne dépendent pas d'un rechargement de la page.
+  const [enregistrees, setEnregistrees] = useState<Map<number, number | null>>(() => new Map(lignes.map((l) => [l.articleId, l.quantiteComptee])));
+  const quantite = (l: LigneComptageClient) => (enregistrees.has(l.articleId) ? enregistrees.get(l.articleId)! : l.quantiteComptee);
+  const saisies = lignes.filter((l) => quantite(l) !== null).length;
   const dejaPresents = useMemo(() => new Set(lignes.map((l) => l.articleId)), [lignes]);
   const resultats = recherche.trim().length >= 2 ? catalogue.filter((a) => !dejaPresents.has(a.id) && a.nom.toLowerCase().includes(recherche.toLowerCase())).slice(0, 8) : [];
 
@@ -86,11 +90,21 @@ export function EcranComptage({
             <div className="min-w-0 flex-1">
               <p className="font-medium leading-snug">{l.nom}</p>
               <p className="text-xs text-muted">
-                {l.unite}
+                en {l.unite}
                 {l.structurant && " · structurant"}
               </p>
             </div>
-            <SaisieLigne cle={`comptage-${comptageId}-${l.articleId}`} valeurInitiale={l.quantiteComptee} enregistrer={(v) => actionSaisirLigne(comptageId, l.articleId, v)} className="w-28" placeholder="—" autoFocus={i === 0 && l.quantiteComptee === null} />
+            <SaisieLigne
+              cle={`comptage-${comptageId}-${l.articleId}`}
+              valeurInitiale={l.quantiteComptee}
+              enregistrer={(v) => actionSaisirLigne(comptageId, l.articleId, v)}
+              onEnregistre={(v) => setEnregistrees((m) => new Map(m).set(l.articleId, v))}
+              className="w-36"
+              placeholder="—"
+              unite={l.unite}
+              decimales={!l.estPiece}
+              autoFocus={i === 0 && l.quantiteComptee === null}
+            />
           </li>
         ))}
       </ul>

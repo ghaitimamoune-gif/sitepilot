@@ -229,9 +229,32 @@ export const sessions = pgTable("sessions", {
   appareilId: integer("appareil_id")
     .notNull()
     .references(() => appareils.id),
+  /** Session ouverte avec le code d'un remplacement temporaire (fermée à la fin du remplacement). */
+  remplacementId: integer("remplacement_id"),
   creeLe: timestamp("cree_le", { withTimezone: true }).notNull().defaultNow().$defaultFn(maintenant),
   derniereActivite: timestamp("derniere_activite", { withTimezone: true }).notNull().defaultNow().$defaultFn(maintenant),
   fermeeLe: timestamp("fermee_le", { withTimezone: true }),
+});
+
+/**
+ * Remplacement temporaire d'un poste clé (responsable salle, achats ou cuisine) : la manager
+ * donne au remplaçant un code provisoire, valable du premier au dernier jour. Le remplaçant
+ * travaille sur le poste remplacé (tâches, droits, écrans), sous son propre prénom.
+ */
+export const remplacements = pgTable("remplacements", {
+  id: serial("id").primaryKey(),
+  posteId: integer("poste_id")
+    .notNull()
+    .references(() => postes.id),
+  prenom: text("prenom").notNull(),
+  pinHash: text("pin_hash").notNull(),
+  debut: date("debut").notNull(),
+  fin: date("fin").notNull(),
+  motif: text("motif"),
+  creeParPosteId: integer("cree_par_poste_id"),
+  creeParPersonneId: integer("cree_par_personne_id"),
+  creeLe: timestamp("cree_le", { withTimezone: true }).notNull().defaultNow().$defaultFn(maintenant),
+  arreteLe: timestamp("arrete_le", { withTimezone: true }),
 });
 
 /**
@@ -488,7 +511,8 @@ export const cloturesJournee = pgTable("clotures_journee", {
   caRealise: numeric("ca_realise", { precision: 12, scale: 2 }).notNull(),
   caMidi: numeric("ca_midi", { precision: 12, scale: 2 }),
   caSoir: numeric("ca_soir", { precision: 12, scale: 2 }),
-  couverts: integer("couverts"),
+  /** Nombre de tickets de caisse de la journée (colonne historique « couverts »). */
+  tickets: integer("couverts"),
   especes: numeric("especes", { precision: 12, scale: 2 }),
   carte: numeric("carte", { precision: 12, scale: 2 }),
   manquant: numeric("manquant", { precision: 12, scale: 2 }),

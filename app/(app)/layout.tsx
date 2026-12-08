@@ -6,7 +6,7 @@ import { exigerSession, type Session } from "@/lib/auth/session";
 import { compterAlertesOuvertes } from "@/lib/services/alertes";
 import { tickEnArrierePlan } from "@/lib/services/jobs";
 import { compterRemontees } from "@/lib/services/taches";
-import { dateLongue, heureLocale, journeeExploitation } from "@/lib/dates";
+import { dateCourte, dateLongue, heureLocale, journeeExploitation } from "@/lib/dates";
 import { decalageHorlogeJours } from "@/lib/horloge";
 
 export const dynamic = "force-dynamic";
@@ -99,6 +99,11 @@ export default async function LayoutApp({ children }: { children: React.ReactNod
           ) : (
             "Version de test — données de démonstration. 💬 pour signaler un problème."
           )}
+        </p>
+      )}
+      {s.remplacement && (
+        <p className="bg-sky-100 px-4 py-1 text-center text-xs font-medium text-sky-900 dark:bg-sky-900/50 dark:text-sky-100">
+          Remplacement temporaire au poste {s.poste.nom}, jusqu&apos;au {dateCourte(s.remplacement.fin)} inclus.
         </p>
       )}
       <main className="flex-1 px-4 pb-24 pt-4">{children}</main>

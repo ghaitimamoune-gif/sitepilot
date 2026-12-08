@@ -33,8 +33,10 @@ export interface ProduitCharge extends ProduitMoteur {
 
 const UNITES_PIECE = new Set(["boulette", "pain", "boule", "tranche", "unité", "unite", "pièce", "piece", "bidon", "sac", "boîte", "boite", "rouleau", "paquet", "carton"]);
 
+/** « paquet de 50 » se compte comme « paquet » : à l'unité entière. */
 export function estUnitePiece(unite: string): boolean {
-  return UNITES_PIECE.has(unite.trim().toLowerCase());
+  const u = unite.trim().toLowerCase();
+  return UNITES_PIECE.has(u) || UNITES_PIECE.has(u.split(/\s+/)[0]);
 }
 
 /** Charge le référentiel et construit le moteur de calcul du jour. */

@@ -9,7 +9,7 @@ export interface ValeursCloture {
   caRealise: number | null;
   caMidi: number | null;
   caSoir: number | null;
-  couverts: number | null;
+  tickets: number | null;
   especes: number | null;
   carte: number | null;
   manquant: number | null;
@@ -33,8 +33,8 @@ export function FormulaireCloture({ date, valeurs }: { date: string; valeurs: Va
           <ChampNombre name="caSoir" defaultValue={valeurs.caSoir} />
         </Champ>
       </div>
-      <Champ label="Nombre de couverts">
-        <ChampNombre name="couverts" defaultValue={valeurs.couverts} decimales={false} />
+      <Champ label="Nombre de tickets" aide={importe ? "Repris du fichier de caisse importé." : undefined}>
+        <ChampNombre name="tickets" defaultValue={valeurs.tickets} decimales={false} />
       </Champ>
       <div className="grid grid-cols-3 gap-2">
         <Champ label="Espèces">

@@ -39,7 +39,21 @@ export interface AppareilVue {
   revoque: boolean;
 }
 
-export function GestionComptes({ postes, estProprietaire, codeEnrolement, appareils, monPosteId }: { postes: PosteVue[]; estProprietaire: boolean; codeEnrolement: string; appareils: AppareilVue[]; monPosteId: number }) {
+export function GestionComptes({
+  postes,
+  estProprietaire,
+  codeEnrolement,
+  appareils,
+  monPosteId,
+  estRemplacant = false,
+}: {
+  postes: PosteVue[];
+  estProprietaire: boolean;
+  codeEnrolement: string;
+  appareils: AppareilVue[];
+  monPosteId: number;
+  estRemplacant?: boolean;
+}) {
   const [ouvert, setOuvert] = useState<number | null>(null);
   const [pin, setPin] = useState("");
   const [fusion, setFusion] = useState<Record<number, number>>({});
@@ -77,7 +91,7 @@ export function GestionComptes({ postes, estProprietaire, codeEnrolement, appare
                 </p>
               </div>
             )}
-            {(peutGerer || p.id === monPosteId) && (
+            {(peutGerer || (p.id === monPosteId && !estRemplacant)) && (
               <div className="flex items-end gap-2">
                 <label className="flex-1">
                   <span className="label">Nouveau code PIN ({p.role === "proprietaire" ? 6 : 4} chiffres)</span>

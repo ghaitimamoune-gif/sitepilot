@@ -10,6 +10,8 @@ export interface FournisseurChoix {
   statut: string;
   achatDirect: boolean;
   attendue: { commandeId: number; dateLivraison: string } | null;
+  /** Produits que ce fournisseur livre. */
+  produits: string[];
 }
 
 /** Les fournisseurs dont une commande est attendue viennent en tête, puis les autres. */
@@ -23,6 +25,12 @@ export function ChoixFournisseur({ fournisseurs }: { fournisseurs: FournisseurCh
               {f.nom}
               {f.attendue && <span className="block text-xs font-normal opacity-90">commande n° {f.attendue.commandeId} attendue le {f.attendue.dateLivraison}</span>}
               {f.achatDirect && <span className="block text-xs font-normal opacity-80">achat de dépannage payé en espèces</span>}
+              {f.produits.length > 0 && (
+                <span className="block text-xs font-normal opacity-80">
+                  {f.produits.slice(0, 8).join(", ")}
+                  {f.produits.length > 8 ? ` … (+${f.produits.length - 8})` : ""}
+                </span>
+              )}
             </span>
             {f.statut === "a_verifier" && <Badge teinte="orange">à vérifier</Badge>}
           </BoutonAction>

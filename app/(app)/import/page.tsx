@@ -20,7 +20,8 @@ export default async function PageImport() {
             <li>« Prix de vente » est le total de la ligne ; le CA du jour est la somme de cette colonne.</li>
             <li>Les lignes « Menu … » portent le prix mais ne sont pas des produits ; les unités se comptent sur les lignes du produit.</li>
             <li>Libellés nettoyés (espaces et tirets de fin). Options « Sans … » ignorées, suppléments comptés.</li>
-            <li>Le total doit égaler la feuille SYNTHESE, sinon l&apos;import est refusé.</li>
+            <li>Le total doit égaler la feuille SYNTHESE (ou, pour un export CSV, le CA TTC saisi), sinon l&apos;import est refusé.</li>
+            <li>Le nombre de tickets du jour se compte sur les numéros de ticket distincts.</li>
             <li>Un libellé inconnu bloque sa ligne et est signalé aux propriétaires.</li>
           </ul>
         </Carte>

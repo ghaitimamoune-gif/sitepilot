@@ -20,7 +20,9 @@ async function pinDejaUtilise(pin: string, saufPosteId: number | null): Promise<
     if (p.id === saufPosteId) continue;
     if (await verifierPinHash(pin, p.pinHash)) return true;
   }
-  return false;
+  // Ni le code provisoire d'un remplacement en cours.
+  const { pinPrisParRemplacement } = await import("./remplacements");
+  return pinPrisParRemplacement(pin);
 }
 
 /**

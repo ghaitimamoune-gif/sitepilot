@@ -129,7 +129,8 @@ describe.skipIf(!disponible)("prévisionnel et moteur chargé depuis la base", (
   let owner: ActeurTest;
 
   beforeAll(async () => {
-    await reinitialiserBase();
+    // Jeu d'essai A du brief : coefficients du classeur, pas ceux mesurés sur les ventes réelles.
+    await reinitialiserBase({ coefficientsClasseur: true });
     owner = await acteurPour("Propriétaire — Amani", "Amani");
     maintenant("2026-11-03T09:00:00+01:00");
   });

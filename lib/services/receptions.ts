@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, inArray, isNull } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNull, lt, or } from "drizzle-orm";
 import { db, schema, type Tx } from "@/lib/db";
 import { journeeExploitation, type ISODate } from "@/lib/dates";
 import { creerAlerte } from "./alertes";
@@ -27,6 +27,65 @@ export const LIBELLE_DECISION: Record<DecisionReception, string> = {
   refuse: "Refusé",
 };
 
+/**
+ * Unité de saisie à la réception. Un article compté à la pièce mais acheté au poids (le cheddar
+ * en tranches de 20 g) se réceptionne au poids, comme sur le bon de livraison : 1 kg = 50 tranches.
+ * `facteur` = unités de comptage par unité de réception.
+ */
+export function uniteReception(a: { uniteComptage: string; estPiece: boolean; poidsUnitaire?: number | null; unitePoids?: string | null } | undefined): { unite: string; facteur: number } {
+  if (!a) return { unite: "", facteur: 1 };
+  if (a.estPiece && a.poidsUnitaire && a.poidsUnitaire > 0 && a.unitePoids) return { unite: a.unitePoids, facteur: 1 / a.poidsUnitaire };
+  return { unite: a.uniteComptage, facteur: 1 };
+}
+
+export interface PrixReference {
+  /** Prix HT par unité de comptage. */
+  prix: number;
+  fournisseur: string;
+  date: ISODate;
+  /** Vrai si le prix vient de ce même fournisseur (sinon : meilleur prix connu ailleurs). */
+  memeFournisseur: boolean;
+}
+
+/**
+ * Matrice des prix d'achat : pour chaque article, dernier prix connu chez ce fournisseur,
+ * à défaut le plus bas des derniers prix des autres fournisseurs. Prix par unité de comptage.
+ */
+export async function prixReferences(fournisseurId: number, articleIds: number[], ex: Tx | typeof db = db): Promise<Map<number, PrixReference>> {
+  const res = new Map<number, PrixReference>();
+  if (articleIds.length === 0) return res;
+  const rows = await ex
+    .select({
+      articleId: schema.articleFournisseurs.articleId,
+      fournisseurId: schema.articleFournisseurs.fournisseurId,
+      qte: schema.articleFournisseurs.qteParUniteCommande,
+      prixHt: schema.prix.prixHt,
+      date: schema.prix.date,
+      fournisseur: schema.fournisseurs.nom,
+    })
+    .from(schema.prix)
+    .innerJoin(schema.articleFournisseurs, eq(schema.articleFournisseurs.id, schema.prix.articleFournisseurId))
+    .innerJoin(schema.fournisseurs, eq(schema.fournisseurs.id, schema.articleFournisseurs.fournisseurId))
+    .where(inArray(schema.articleFournisseurs.articleId, articleIds))
+    .orderBy(desc(schema.prix.date), desc(schema.prix.id));
+  const vus = new Set<string>();
+  const autres = new Map<number, PrixReference>();
+  for (const r of rows) {
+    const cle = `${r.articleId}|${r.fournisseurId}`;
+    if (vus.has(cle)) continue;
+    vus.add(cle);
+    const prix = Number(r.prixHt) / (Number(r.qte) || 1);
+    if (r.fournisseurId === fournisseurId) {
+      res.set(r.articleId, { prix, fournisseur: r.fournisseur, date: r.date, memeFournisseur: true });
+    } else {
+      const a = autres.get(r.articleId);
+      if (!a || prix < a.prix) autres.set(r.articleId, { prix, fournisseur: r.fournisseur, date: r.date, memeFournisseur: false });
+    }
+  }
+  for (const [id, a] of autres) if (!res.has(id)) res.set(id, a);
+  return res;
+}
+
 /** Fournisseurs à proposer : ceux dont une commande est attendue viennent en tête. */
 export async function fournisseursPourReception() {
   const [fournisseurs, attendues] = await Promise.all([
@@ -41,8 +100,20 @@ export async function fournisseursPourReception() {
   const attenduParF = new Map<number, { commandeId: number; dateLivraison: ISODate }>();
   for (const a of attendues) if (!attenduParF.has(a.fournisseurId)) attenduParF.set(a.fournisseurId, { commandeId: a.id, dateLivraison: a.dateLivraison });
   const tous = [...fournisseurs, ...aVerifier];
-  const avec = tous.filter((f) => attenduParF.has(f.id)).map((f) => ({ ...f, attendue: attenduParF.get(f.id)! }));
-  const sans = tous.filter((f) => !attenduParF.has(f.id)).map((f) => ({ ...f, attendue: null }));
+  // Produits associés à chaque fournisseur, pour reconnaître la livraison d'un coup d'œil.
+  const [afRows, charge] = await Promise.all([
+    db.select({ fournisseurId: schema.articleFournisseurs.fournisseurId, articleId: schema.articleFournisseurs.articleId }).from(schema.articleFournisseurs).where(eq(schema.articleFournisseurs.actif, true)),
+    chargerMoteur(),
+  ]);
+  const produits = (fournisseurId: number) =>
+    afRows
+      .filter((x) => x.fournisseurId === fournisseurId)
+      .map((x) => charge.articles.get(x.articleId))
+      .filter((a): a is NonNullable<typeof a> => !!a && a.statut !== "archive")
+      .map((a) => a.nom)
+      .sort((x, y) => x.localeCompare(y, "fr"));
+  const avec = tous.filter((f) => attenduParF.has(f.id)).map((f) => ({ ...f, attendue: attenduParF.get(f.id)!, produits: produits(f.id) }));
+  const sans = tous.filter((f) => !attenduParF.has(f.id)).map((f) => ({ ...f, attendue: null, produits: produits(f.id) }));
   return [...avec, ...sans];
 }
 
@@ -132,27 +203,43 @@ export interface ReceptionVue {
     etat: EtatLigneReception | null;
     prixHt: number | null;
     tvaPct: number | null;
+    /** Unité de saisie (kg pour le cheddar) et nombre d'unités de comptage par unité de saisie. */
+    uniteSaisie: string;
+    facteur: number;
+    /** Prix de la matrice, par unité de comptage. */
+    reference: PrixReference | null;
   }[];
-  /** Articles que ce fournisseur livre habituellement (proposés en premier). */
-  articlesFournisseur: { id: number; nom: string; unite: string }[];
+  /** Articles que ce fournisseur livre habituellement (proposés en premier ; ceux de la commande attendue d'abord). */
+  articlesFournisseur: { id: number; nom: string; unite: string; commande: boolean }[];
   nbPhotos: number;
+  /** Écart au-dessus de la matrice qui déclenche l'alerte « prix élevé ». */
+  seuilPrix: number;
 }
 
 export async function receptionVue(receptionId: number): Promise<ReceptionVue | null> {
   const [r] = await db.select().from(schema.receptions).where(eq(schema.receptions.id, receptionId));
   if (!r) return null;
   const [f] = await db.select().from(schema.fournisseurs).where(eq(schema.fournisseurs.id, r.fournisseurId));
-  const [lignes, charge, afRows, photos] = await Promise.all([
+  const [lignes, charge, afRows, photos, p, commandees] = await Promise.all([
     db.select().from(schema.receptionLignes).where(eq(schema.receptionLignes.receptionId, receptionId)).orderBy(asc(schema.receptionLignes.id)),
     chargerMoteur(),
     db.select().from(schema.articleFournisseurs).where(and(eq(schema.articleFournisseurs.fournisseurId, r.fournisseurId), eq(schema.articleFournisseurs.actif, true))),
     compterPhotos("reception", [receptionId]),
+    chargerParametres(),
+    r.commandeId
+      ? db.select({ articleId: schema.commandeLignes.articleId }).from(schema.commandeLignes).where(eq(schema.commandeLignes.commandeId, r.commandeId))
+      : Promise.resolve([] as { articleId: number }[]),
   ]);
+  // Pour une réception en cours, la matrice sert de contrôle des prix du BL.
+  const references = r.statut === "brouillon" ? await prixReferences(r.fournisseurId, lignes.map((l) => l.articleId)) : new Map<number, PrixReference>();
+  const enCommande = new Set(commandees.map((c) => c.articleId));
   return {
     reception: r,
     fournisseur: f,
+    seuilPrix: nombreDepuis(p, "seuil_hausse_prix"),
     lignes: lignes.map((l) => {
       const a = charge.articles.get(l.articleId);
+      const saisie = uniteReception(a);
       return {
         id: l.id,
         articleId: l.articleId,
@@ -166,13 +253,16 @@ export async function receptionVue(receptionId: number): Promise<ReceptionVue | 
         etat: l.etat,
         prixHt: l.prixHt === null ? null : Number(l.prixHt),
         tvaPct: l.tvaPct === null ? null : Number(l.tvaPct),
+        uniteSaisie: saisie.unite,
+        facteur: saisie.facteur,
+        reference: references.get(l.articleId) ?? null,
       };
     }),
-    articlesFournisseur: afRows
-      .map((af) => charge.articles.get(af.articleId))
+    articlesFournisseur: [...new Set([...enCommande, ...afRows.map((af) => af.articleId)])]
+      .map((id) => charge.articles.get(id))
       .filter((a): a is NonNullable<typeof a> => !!a && a.statut !== "archive")
-      .map((a) => ({ id: a.id, nom: a.nom, unite: a.uniteComptage }))
-      .sort((x, y) => x.nom.localeCompare(y.nom, "fr")),
+      .map((a) => ({ id: a.id, nom: a.nom, unite: uniteReception(a).unite, commande: enCommande.has(a.id) }))
+      .sort((x, y) => Number(y.commande) - Number(x.commande) || x.nom.localeCompare(y.nom, "fr")),
     nbPhotos: photos.get(receptionId) ?? 0,
   };
 }
@@ -190,8 +280,19 @@ export async function saisirLigneReception(
   receptionId: number,
   articleId: number,
   valeurs: { qteRecue?: number | null; qteRefusee?: number | null; motifRefus?: string | null; prixHt?: number | null; tvaPct?: number | null },
+  options: { enUniteReception?: boolean } = {},
 ): Promise<void> {
   await exigerBrouillon(receptionId);
+  if (options.enUniteReception) {
+    // Quantités et prix saisis comme sur le BL (kg pour le cheddar) : conversion en unités de comptage.
+    const { facteur } = uniteReception((await chargerMoteur()).articles.get(articleId));
+    if (facteur !== 1) {
+      valeurs = { ...valeurs };
+      if (valeurs.qteRecue != null) valeurs.qteRecue = valeurs.qteRecue * facteur;
+      if (valeurs.qteRefusee != null) valeurs.qteRefusee = valeurs.qteRefusee * facteur;
+      if (valeurs.prixHt != null) valeurs.prixHt = valeurs.prixHt / facteur;
+    }
+  }
   const set: Partial<typeof schema.receptionLignes.$inferInsert> = { saisiLe: new Date() };
   if (valeurs.qteRecue !== undefined) set.qteRecue = String(Math.max(0, valeurs.qteRecue ?? 0));
   if (valeurs.qteRefusee !== undefined) set.qteRefusee = String(Math.max(0, valeurs.qteRefusee ?? 0));
@@ -239,13 +340,12 @@ export async function saisirControles(
   void acteur;
 }
 
+/** Le prix du BL entre dans la matrice des prix d'achat (le contrôle a lieu avant, dans validerReception). */
 async function enregistrerPrixDepuisReception(
   tx: Tx,
   acteur: Acteur,
   r: typeof schema.receptions.$inferSelect,
   l: typeof schema.receptionLignes.$inferSelect,
-  nomArticle: string,
-  structurant: boolean,
 ): Promise<void> {
   if (l.prixHt === null) return;
   let [af] = await tx
@@ -259,12 +359,6 @@ async function enregistrerPrixDepuisReception(
       .values({ articleId: l.articleId, fournisseurId: r.fournisseurId, uniteCommande: a?.uniteComptage ?? "unité", qteParUniteCommande: "1" })
       .returning();
   }
-  const [precedent] = await tx
-    .select()
-    .from(schema.prix)
-    .where(eq(schema.prix.articleFournisseurId, af.id))
-    .orderBy(desc(schema.prix.date), desc(schema.prix.id))
-    .limit(1);
   // Le prix facture est saisi par unité de comptage ; le catalogue le garde par unité de commande.
   const prixUniteCommande = Number(l.prixHt) * (Number(af.qteParUniteCommande) || 1);
   l = { ...l, prixHt: String(prixUniteCommande) };
@@ -276,42 +370,6 @@ async function enregistrerPrixDepuisReception(
     saisiParPosteId: acteur.posteId,
     saisiParPersonneId: acteur.personneId,
   });
-  if (structurant && precedent) {
-    const p = await chargerParametres();
-    const seuil = nombreDepuis(p, "seuil_hausse_prix");
-    const ancien = Number(precedent.prixHt);
-    const nouveau = Number(l.prixHt);
-    if (ancien > 0 && (nouveau - ancien) / ancien > seuil) {
-      const autres = await tx
-        .select({ fournisseur: schema.fournisseurs.nom, prixHt: schema.prix.prixHt, date: schema.prix.date, afId: schema.articleFournisseurs.id })
-        .from(schema.prix)
-        .innerJoin(schema.articleFournisseurs, eq(schema.articleFournisseurs.id, schema.prix.articleFournisseurId))
-        .innerJoin(schema.fournisseurs, eq(schema.fournisseurs.id, schema.articleFournisseurs.fournisseurId))
-        .where(eq(schema.articleFournisseurs.articleId, l.articleId))
-        .orderBy(desc(schema.prix.date));
-      const vus = new Set<number>();
-      const comparaison = autres
-        .filter((x) => {
-          if (x.afId === af.id || vus.has(x.afId)) return false;
-          vus.add(x.afId);
-          return true;
-        })
-        .map((x) => `${x.fournisseur} : ${Number(x.prixHt).toFixed(2)} DH (${x.date})`)
-        .join(" ; ");
-      await creerAlerte(
-        {
-          type: "hausse_prix",
-          niveau: "avertissement",
-          titre: `Hausse de prix : ${nomArticle}`,
-          detail: `${ancien.toFixed(2)} → ${nouveau.toFixed(2)} DH HT (+${(((nouveau - ancien) / ancien) * 100).toFixed(1)} %) chez ce fournisseur.${comparaison ? ` Autres fournisseurs : ${comparaison}.` : ""}`,
-          objetType: "reception",
-          objetId: r.id,
-          roles: ["proprietaire"],
-        },
-        tx,
-      );
-    }
-  }
 }
 
 /**
@@ -341,6 +399,24 @@ export async function validerReception(acteur: Acteur, receptionId: number): Pro
   const anomalies: string[] = [];
   const manquants: { articleId: number; nom: string; manque: number; unite: string }[] = [];
   const maintenant = new Date();
+  const seuilPrix = nombreDepuis(await chargerParametres(), "seuil_hausse_prix");
+  // Contrôle des prix du BL contre la matrice, avant d'y ajouter les prix de cette livraison.
+  const references = await prixReferences(
+    r.fournisseurId,
+    lignes.filter((l) => l.prixHt !== null).map((l) => l.articleId),
+  );
+  const prixEleves: string[] = [];
+  for (const l of lignes) {
+    if (l.prixHt === null) continue;
+    const ref = references.get(l.articleId);
+    const prix = Number(l.prixHt);
+    if (!ref || ref.prix <= 0 || prix <= ref.prix * (1 + seuilPrix)) continue;
+    const a = charge.articles.get(l.articleId);
+    const { unite, facteur } = uniteReception(a);
+    prixEleves.push(
+      `${a?.nom ?? l.articleId} : ${(prix * facteur).toFixed(2)} DH HT/${unite} sur le BL, matrice ${(ref.prix * facteur).toFixed(2)} DH (${ref.memeFournisseur ? "dernier prix de ce fournisseur" : `meilleur prix : ${ref.fournisseur}`}, ${ref.date}), +${(((prix - ref.prix) / ref.prix) * 100).toFixed(1)} %`,
+    );
+  }
   await db.transaction(async (tx) => {
     // Réception rectificative : on annule d'abord les mouvements de la réception d'origine.
     if (r.rectifieId) {
@@ -409,7 +485,7 @@ export async function validerReception(acteur: Acteur, receptionId: number): Pro
         });
         await leverRupture(l.articleId, tx);
       }
-      await enregistrerPrixDepuisReception(tx, acteur, r, l, nom, a?.structurant ?? false);
+      await enregistrerPrixDepuisReception(tx, acteur, r, l);
     }
     // Articles commandés, absents de la réception : non livrés.
     for (const cl of commandeLignes) {
@@ -458,6 +534,20 @@ export async function validerReception(acteur: Acteur, receptionId: number): Pro
           objetType: "reception",
           objetId: receptionId,
           roles: ["proprietaire", "resp_achats"],
+        },
+        tx,
+      );
+    }
+    if (prixEleves.length > 0) {
+      await creerAlerte(
+        {
+          type: "hausse_prix",
+          niveau: "avertissement",
+          titre: `Prix élevé${prixEleves.length > 1 ? "s" : ""} sur le BL : ${fournisseur?.nom ?? ""}`,
+          detail: prixEleves.join(" ; "),
+          objetType: "reception",
+          objetId: receptionId,
+          roles: ["manager", "proprietaire", "resp_achats"],
         },
         tx,
       );
@@ -572,4 +662,118 @@ function ajouterHeure(hhmm: string, heures: number): string {
   const [h, m] = hhmm.split(":").map(Number);
   const t = Math.min(23, h + heures);
   return `${String(t).padStart(2, "0")}:${String(m).padStart(2, "0")}`;
+}
+
+export interface LivraisonAttendue {
+  commandeId: number;
+  fournisseurId: number;
+  fournisseur: string;
+  dateLivraison: ISODate;
+  enRetard: boolean;
+  statut: (typeof schema.statutCommandeEnum.enumValues)[number];
+  /** Noms des articles commandés, sans les quantités (réception à l'aveugle). */
+  articles: string[];
+  reception: { id: number; statut: "brouillon" | "validee" } | null;
+  nonLivreeSignalee: boolean;
+}
+
+/**
+ * Livraisons que la manager doit recevoir dans la journée : commandes envoyées pour aujourd'hui,
+ * et celles des jours précédents toujours pas (ou pas entièrement) livrées.
+ */
+export async function livraisonsAttendues(date: ISODate = journeeExploitation()): Promise<LivraisonAttendue[]> {
+  const commandes = await db
+    .select({ c: schema.commandes, fournisseur: schema.fournisseurs.nom })
+    .from(schema.commandes)
+    .innerJoin(schema.fournisseurs, eq(schema.fournisseurs.id, schema.commandes.fournisseurId))
+    .where(
+      or(
+        // Close aujourd'hui : livraison signalée « non venue », ou reçue puis soldée (affichée pour mémoire).
+        and(eq(schema.commandes.dateLivraison, date), inArray(schema.commandes.statut, ["envoyee", "recue_partiellement", "recue", "cloturee"])),
+        and(lt(schema.commandes.dateLivraison, date), inArray(schema.commandes.statut, ["envoyee", "recue_partiellement"])),
+      ),
+    )
+    .orderBy(asc(schema.commandes.dateLivraison), asc(schema.fournisseurs.nom));
+  if (commandes.length === 0) return [];
+  const ids = commandes.map((x) => x.c.id);
+  const [lignes, receptions, signalees, charge] = await Promise.all([
+    db.select({ commandeId: schema.commandeLignes.commandeId, articleId: schema.commandeLignes.articleId }).from(schema.commandeLignes).where(inArray(schema.commandeLignes.commandeId, ids)),
+    db
+      .select({ id: schema.receptions.id, commandeId: schema.receptions.commandeId, statut: schema.receptions.statut })
+      .from(schema.receptions)
+      .where(and(inArray(schema.receptions.commandeId, ids), isNull(schema.receptions.rectifieId)))
+      .orderBy(desc(schema.receptions.id)),
+    db
+      .select({ cle: schema.alertes.cleUnique })
+      .from(schema.alertes)
+      .where(inArray(schema.alertes.cleUnique, ids.map((id) => `non_livree:${id}`))),
+    chargerMoteur(),
+  ]);
+  const signalee = new Set(signalees.map((s) => s.cle));
+  const vues = commandes.map(({ c, fournisseur }) => {
+    const rec = receptions.find((r) => r.commandeId === c.id);
+    return {
+      commandeId: c.id,
+      fournisseurId: c.fournisseurId,
+      fournisseur,
+      dateLivraison: c.dateLivraison,
+      enRetard: c.dateLivraison < date,
+      statut: c.statut,
+      articles: lignes
+        .filter((l) => l.commandeId === c.id)
+        .map((l) => charge.articles.get(l.articleId)?.nom ?? `Article ${l.articleId}`)
+        .sort((x, y) => x.localeCompare(y, "fr")),
+      reception: rec ? { id: rec.id, statut: rec.statut } : null,
+      nonLivreeSignalee: signalee.has(`non_livree:${c.id}`),
+    };
+  });
+  // Une commande close sans réception ni signalement (annulée) n'est plus attendue.
+  return vues.filter((v) => v.statut !== "cloturee" || v.nonLivreeSignalee || v.reception !== null);
+}
+
+/**
+ * Livraison qui n'est pas venue : alerte immédiate à la responsable achats et aux propriétaires.
+ * La commande est close : elle ne compte plus comme « en commande », et le calcul du jour
+ * repropose ce qui manque pour que la responsable achats recommande, chez ce fournisseur ou un autre.
+ */
+export async function signalerNonLivraison(acteur: Acteur, commandeId: number, motif: string | null): Promise<void> {
+  const [c] = await db.select().from(schema.commandes).where(eq(schema.commandes.id, commandeId));
+  if (!c || !["envoyee", "recue_partiellement"].includes(c.statut)) throw new Error("Cette commande n'est plus attendue.");
+  const [enCours] = await db
+    .select({ id: schema.receptions.id })
+    .from(schema.receptions)
+    .where(and(eq(schema.receptions.commandeId, commandeId), eq(schema.receptions.statut, "brouillon")))
+    .limit(1);
+  if (enCours) throw new Error("Une réception est en cours pour cette commande : terminez-la, les articles non livrés y seront signalés.");
+  const [f] = await db.select().from(schema.fournisseurs).where(eq(schema.fournisseurs.id, c.fournisseurId));
+  const charge = await chargerMoteur();
+  const lignes = await db.select().from(schema.commandeLignes).where(eq(schema.commandeLignes.commandeId, commandeId));
+  const manquants = lignes.filter((l) => Number(l.qteComptage) - Number(l.qteRecue) > 1e-6);
+  const critique = manquants.some((l) => {
+    const a = charge.articles.get(l.articleId);
+    return a?.structurant || a?.critique;
+  });
+  const detail = manquants
+    .map((l) => {
+      const a = charge.articles.get(l.articleId);
+      return `${a?.nom ?? l.articleId} (${Number(l.qteComptage) - Number(l.qteRecue)} ${a?.uniteComptage ?? ""})`;
+    })
+    .join(", ");
+  await db.transaction(async (tx) => {
+    await tx.update(schema.commandes).set({ statut: "cloturee", modifieLe: new Date() }).where(eq(schema.commandes.id, commandeId));
+    await creerAlerte(
+      {
+        type: "livraison_non_receptionnee",
+        niveau: critique ? "critique" : "avertissement",
+        titre: `Livraison non venue : ${f?.nom ?? ""}`,
+        detail: `Commande n° ${commandeId} attendue le ${c.dateLivraison}, non livrée${motif?.trim() ? ` (${motif.trim()})` : ""}. Manque : ${detail || "—"}. À recommander : le calcul du jour repropose ces articles.`,
+        objetType: "commande",
+        objetId: commandeId,
+        roles: ["resp_achats", "proprietaire", "manager"],
+        cleUnique: `non_livree:${commandeId}`,
+      },
+      tx,
+    );
+    await journaliser(acteur, "commande", "non_livree", { entiteId: commandeId, avant: { statut: c.statut }, apres: { motif: motif?.trim() || null }, tx });
+  });
 }

@@ -37,7 +37,7 @@ export default async function PageCloture({ searchParams }: { searchParams: Prom
             caRealise: cloture ? Number(cloture.caRealise) : null,
             caMidi: cloture?.caMidi === null || cloture?.caMidi === undefined ? null : Number(cloture.caMidi),
             caSoir: cloture?.caSoir === null || cloture?.caSoir === undefined ? null : Number(cloture.caSoir),
-            couverts: cloture?.couverts ?? null,
+            tickets: cloture?.tickets ?? null,
             especes: cloture?.especes === null || cloture?.especes === undefined ? null : Number(cloture.especes),
             carte: cloture?.carte === null || cloture?.carte === undefined ? null : Number(cloture.carte),
             manquant: cloture?.manquant === null || cloture?.manquant === undefined ? null : Number(cloture.manquant),

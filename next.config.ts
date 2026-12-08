@@ -6,8 +6,9 @@ const nextConfig: NextConfig = {
   serverExternalPackages: ["postgres", "bcryptjs", "exceljs", "sharp"],
   experimental: {
     serverActions: {
-      // Les photos passent par /api/photos, pas par les actions serveur.
-      bodySizeLimit: "2mb",
+      // Les photos passent par /api/photos, pas par les actions serveur. Les exports de caisse
+      // sont compressés par le navigateur ; 4 Mo laisse passer un mois en CSV non compressé.
+      bodySizeLimit: "4mb",
     },
   },
   async headers() {

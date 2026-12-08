@@ -6,7 +6,7 @@ import { eq } from "drizzle-orm";
 import { migrate } from "drizzle-orm/postgres-js/migrator";
 import { vi } from "vitest";
 import { db, schema, sql } from "@/lib/db";
-import { chargerDonneesInitiales } from "@/lib/donnees-initiales/charger";
+import { chargerDonneesInitiales, type OptionsChargement } from "@/lib/donnees-initiales/charger";
 import { normaliserPrenom } from "@/lib/auth/prenom";
 import type { PosteMinimal } from "@/lib/auth/droits";
 
@@ -19,10 +19,10 @@ export async function baseDisponible(): Promise<boolean> {
   }
 }
 
-export async function reinitialiserBase(): Promise<void> {
+export async function reinitialiserBase(options: OptionsChargement = {}): Promise<void> {
   await sql.unsafe("DROP SCHEMA IF EXISTS public CASCADE; CREATE SCHEMA public; DROP SCHEMA IF EXISTS drizzle CASCADE;");
   await migrate(db, { migrationsFolder: "./drizzle" });
-  await chargerDonneesInitiales(db);
+  await chargerDonneesInitiales(db, () => undefined, options);
 }
 
 /** Fige l'horloge (Date uniquement : les minuteries du pilote PostgreSQL continuent). */

@@ -1,8 +1,9 @@
 /**
  * Lecture des fichiers de ventes de lacaisse.ma (section 13 du brief). Partie pure, testée.
  *
- * Format 1 : rapport détaillé des ventes (.xlsx), feuille EXPORT DES VENTES, une ligne par
- * article de ticket. La feuille SYNTHESE porte le CA TTC de la période, qui sert de contrôle.
+ * Format 1 : rapport détaillé des ventes (.xlsx ou .csv), feuille EXPORT DES VENTES, une ligne par
+ * article de ticket. La feuille SYNTHESE du .xlsx porte le CA TTC de la période, qui sert de contrôle ;
+ * l'export .csv n'en a pas : le CA de la période est alors saisi pour confirmer.
  * Format 2 : ventes par produit (.csv), séparateur point-virgule : Produit;Détail;Quantité;Tickets;Montant.
  */
 import type { ISODate } from "@/lib/dates";
@@ -39,6 +40,8 @@ export interface AnalyseRapport {
   erreur: string | null;
   lignes: LigneAnalysee[];
   parJour: Map<ISODate, number>;
+  /** Nombre de tickets distincts par jour (colonne « Num ticket »). */
+  ticketsParJour: Map<ISODate, number>;
   total: number;
   totalSynthese: number | null;
   inconnus: Map<string, { quantite: number; montant: number }>;
@@ -100,8 +103,9 @@ export function lireHeure(v: string | Date | number | null | undefined): string 
     const minutes = Math.round((v % 1) * 24 * 60);
     return `${pad(Math.floor(minutes / 60))}:${pad(minutes % 60)}`;
   }
-  const m = String(v).match(/(\d{1,2}):(\d{2})/);
-  return m ? `${pad(Number(m[1]))}:${m[2]}` : null;
+  // La caisse écrit parfois les minutes sans zéro (« 21:3 » pour 21 h 03).
+  const m = String(v).match(/(\d{1,2}):(\d{1,2})/);
+  return m ? `${pad(Number(m[1]))}:${pad(Number(m[2]))}` : null;
 }
 
 /** Le total importé doit égaler la feuille SYNTHESE : seule l'erreur d'arrondi au centime est tolérée. */
@@ -126,6 +130,7 @@ export function analyserRapportDetaille(
   const lignes: LigneAnalysee[] = [];
   const parJour = new Map<ISODate, number>();
   const inconnus = new Map<string, { quantite: number; montant: number }>();
+  const tickets = new Map<ISODate, Set<string>>();
   let total = 0;
   let nbIgnorees = 0;
   for (const b of brutes) {
@@ -158,6 +163,12 @@ export function analyserRapportDetaille(
     }
     total += montant;
     parJour.set(date, (parJour.get(date) ?? 0) + montant);
+    const numero = b.ticket === null || b.ticket === undefined ? "" : String(b.ticket).trim();
+    if (numero) {
+      const t = tickets.get(date) ?? new Set<string>();
+      t.add(numero);
+      tickets.set(date, t);
+    }
     lignes.push({
       date,
       heure: lireHeure(b.heure),
@@ -179,7 +190,8 @@ export function analyserRapportDetaille(
     ok = false;
     erreur = `Le total des lignes (${total.toFixed(2)} DH) ne correspond pas à la feuille SYNTHESE (${totalSynthese.toFixed(2)} DH). Import refusé.`;
   }
-  return { ok, erreur, lignes, parJour, total, totalSynthese, inconnus, nbIgnorees };
+  const ticketsParJour = new Map<ISODate, number>([...tickets.entries()].map(([d, t]) => [d, t.size]));
+  return { ok, erreur, lignes, parJour, ticketsParJour, total, totalSynthese, inconnus, nbIgnorees };
 }
 
 export interface LigneProduitPeriode {

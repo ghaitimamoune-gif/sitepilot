@@ -1,9 +1,11 @@
-import { desc, eq, sql } from "drizzle-orm";
+import { desc, eq, inArray, sql } from "drizzle-orm";
 import { db, schema } from "@/lib/db";
 import { secretsEgaux } from "@/lib/auth/crypto";
 import { FUSEAU, heureLocale, journeeExploitation } from "@/lib/dates";
 import { decalageHorlogeJours } from "@/lib/horloge";
 import { chargerDemo, nombrePostes, viderBase } from "@/lib/demo/charger";
+import { decompresserSiGzip } from "@/lib/import/classeur";
+import { importerRapportDetaille } from "@/lib/services/imports";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -21,13 +23,19 @@ export const maxDuration = 300;
  *                                    enrôlés, le code d'enrôlement et les remarques sont gardés
  *   POST /api/demo?action=retours    remarques envoyées par 💬 depuis l'application
  *   POST /api/demo?action=activite   dernières actions enregistrées au journal
+ *   POST /api/demo?action=importer&nom=<fichier>&total=<CA TTC>
+ *                                    importe un export détaillé de la caisse (corps de la requête :
+ *                                    le fichier .xlsx ou .csv, compressé gzip ou non), comme l'écran
+ *                                    Import des ventes ; le total est obligatoire pour un CSV
  */
 export async function POST(req: Request) {
   if (process.env.MODE_DEMO !== "1") return new Response("Introuvable", { status: 404 });
   const secret = process.env.CRON_SECRET;
   const fourni = req.headers.get("authorization") ?? "";
   if (!secret || !secretsEgaux(fourni, `Bearer ${secret}`)) return new Response("Non autorisé", { status: 401 });
-  const action = new URL(req.url).searchParams.get("action") ?? "etat";
+  const url = new URL(req.url);
+  const action = url.searchParams.get("action") ?? "etat";
+  const corps = action === "importer" ? Buffer.from(await req.arrayBuffer()) : null;
 
   const encodeur = new TextEncoder();
   const flux = new ReadableStream<Uint8Array>({
@@ -47,6 +55,7 @@ export async function POST(req: Request) {
         else if (action === "liberer") await liberer(log);
         else if (action === "retours") await retours(log);
         else if (action === "activite") await activite(log);
+        else if (action === "importer") await importer(log, corps ?? Buffer.alloc(0), url.searchParams.get("nom") ?? "import.xlsx", url.searchParams.get("total"));
         else if (action === "charger") {
           await liberer(log);
           // Même code d'enrôlement qu'avant : les téléphones déjà enrôlés le restent, les autres aussi.
@@ -150,4 +159,23 @@ async function activite(log: (m: string) => void) {
     .limit(40);
   log(`Dernières actions (${rows.length}) :`);
   for (const r of rows) log(`  ${r.at.toISOString()} ${r.poste ?? "-"} / ${r.prenom ?? "-"} : ${r.entite} ${r.action}`);
+}
+
+async function importer(log: (m: string) => void, corps: Buffer, nom: string, total: string | null) {
+  const contenu = decompresserSiGzip(corps);
+  if (contenu.length === 0) throw new Error("Fichier vide.");
+  const fichier = nom.replace(/\.gz$/i, "");
+  log(`Fichier ${fichier} : ${(contenu.length / 1024).toFixed(0)} Ko`);
+  const [proprietaire] = await db.select({ id: schema.postes.id }).from(schema.postes).where(eq(schema.postes.role, "proprietaire")).orderBy(schema.postes.id).limit(1);
+  const totalAttendu = total ? Number(total.replace(",", ".")) : null;
+  if (totalAttendu !== null && !Number.isFinite(totalAttendu)) throw new Error(`Total illisible : ${total}`);
+  const r = await importerRapportDetaille({ posteId: proprietaire?.id ?? null, personneId: null }, contenu, fichier, totalAttendu);
+  log(`Import n° ${r.importId} : ${r.lignes} lignes (${r.lignesIgnorees} ignorées), ${r.total.toFixed(2)} DH sur ${r.jours.length} journées`);
+  const tickets = await db
+    .select({ date: schema.cloturesJournee.date, tickets: schema.cloturesJournee.tickets })
+    .from(schema.cloturesJournee)
+    .where(inArray(schema.cloturesJournee.date, r.jours.map((j) => j.date)));
+  const parDate = new Map(tickets.map((t) => [t.date, t.tickets]));
+  for (const j of r.jours) log(`  ${j.date} : ${j.total.toFixed(0)} DH, ${parDate.get(j.date) ?? "?"} tickets`);
+  log(r.inconnus.length === 0 ? "Aucun libellé inconnu." : `Libellés inconnus : ${r.inconnus.map((i) => `${i.libelle} (${i.quantite})`).join(", ")}`);
 }

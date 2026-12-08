@@ -10,19 +10,26 @@ export type NatureMouvement = (typeof schema.natureMouvementEnum.enumValues)[num
  *   (+ production des préparations maison).
  * Seuls les mouvements postérieurs au dernier comptage comptent : une consommation datée de la
  * veille mais enregistrée après le comptage du matin ne fausse pas le stock recalé.
+ * Un comptage de fermeture est fait après le service : la consommation de cette journée-là
+ * (datée de 23 h 59, souvent calculée plus tard, à la clôture ou à l'import) y est déjà incluse.
  */
 export async function stocksTheoriques(articleIds?: number[], ex: Tx | typeof db = db): Promise<Map<number, number>> {
   const filtre = articleIds && articleIds.length > 0 ? dsql`and m.article_id in (${dsql.join(articleIds.map((id) => dsql`${id}`), dsql`, `)})` : dsql``;
   const res = await ex.execute(dsql`
     with dernier as (
-      select distinct on (article_id) article_id, at, stock_apres
-      from mouvements_stock
-      where nature = 'comptage'
-      order by article_id, at desc, id desc
+      select distinct on (ms.article_id) ms.article_id, ms.at, ms.stock_apres,
+             case when c.fermeture then 'journee:' || c.date::text end as journee_incluse
+      from mouvements_stock ms
+      left join comptages c on ms.origine_type = 'comptage' and c.id = ms.origine_id
+      where ms.nature = 'comptage'
+      order by ms.article_id, ms.at desc, ms.id desc
     )
     select m.article_id as "articleId",
            coalesce(max(d.stock_apres), 0)
-           + coalesce(sum(m.quantite) filter (where m.nature <> 'comptage' and (d.at is null or m.at > d.at)), 0) as total
+           + coalesce(sum(m.quantite) filter (
+               where m.nature <> 'comptage' and (d.at is null or m.at > d.at)
+                 and (d.journee_incluse is null or m.origine_type is distinct from d.journee_incluse)
+             ), 0) as total
     from mouvements_stock m
     left join dernier d on d.article_id = m.article_id
     where true ${filtre}

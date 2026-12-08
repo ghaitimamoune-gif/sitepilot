@@ -23,7 +23,7 @@ export interface AlerteVue {
 const TEINTE: Record<AlerteVue["niveau"], Teinte> = { critique: "rouge", avertissement: "orange", a_traiter: "bleu", information: "neutre" };
 const LIBELLE: Record<AlerteVue["niveau"], string> = { critique: "Critique", avertissement: "Avertissement", a_traiter: "À traiter", information: "Information" };
 
-function lienObjet(a: AlerteVue): string | null {
+function lienObjet(a: AlerteVue, voitReceptions: boolean): string | null {
   if (!a.objetType || !a.objetId) return null;
   switch (a.objetType) {
     case "tache":
@@ -31,6 +31,8 @@ function lienObjet(a: AlerteVue): string | null {
     case "commande":
       return `/commandes/${a.objetId}`;
     case "reception":
+      // La responsable achats ne voit pas les réceptions (contrôle à l'aveugle) : prix élevés → matrice des prix.
+      if (!voitReceptions) return a.type === "hausse_prix" ? "/prix" : null;
       return `/receptions/${a.objetId}`;
     case "comptage":
       return `/comptages/${a.objetId}`;
@@ -42,19 +44,31 @@ function lienObjet(a: AlerteVue): string | null {
       return `/parametres/produits`;
     case "import":
       return `/import`;
+    case "remplacement":
+      return `/comptes`;
     default:
       return null;
   }
 }
 
-export function ListeAlertes({ alertes, peutTraiter = true, compact = false }: { alertes: AlerteVue[]; peutTraiter?: boolean; compact?: boolean }) {
+export function ListeAlertes({
+  alertes,
+  peutTraiter = true,
+  compact = false,
+  voitReceptions = true,
+}: {
+  alertes: AlerteVue[];
+  peutTraiter?: boolean;
+  compact?: boolean;
+  voitReceptions?: boolean;
+}) {
   const [ouverte, setOuverte] = useState<number | null>(null);
   const [note, setNote] = useState("");
   if (alertes.length === 0) return <Vide>Aucune alerte.</Vide>;
   return (
     <ul className="flex flex-col gap-2">
       {alertes.map((a) => {
-        const lien = lienObjet(a);
+        const lien = lienObjet(a, voitReceptions);
         return (
           <li key={a.id} className={`card p-3 ${a.niveau === "critique" ? "border-red-300" : ""}`}>
             <div className="flex items-start justify-between gap-2">

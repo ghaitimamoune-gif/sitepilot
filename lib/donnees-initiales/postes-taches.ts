@@ -376,7 +376,7 @@ export const TACHES: TacheInitiale[] = [
   },
   {
     titre: "Clôture de journée et rapport quotidien",
-    consigne: "Écran de clôture : CA, couverts, espèces, carte, manquant, fait marquant. Envoyer le rapport au groupe de la direction.",
+    consigne: "Écran de clôture : CA, nombre de tickets, espèces, carte, manquant, fait marquant. Envoyer le rapport au groupe de la direction.",
     poste: "Manager",
     recurrence: "chaque_jour_ouvert",
     heureSemaine: "23:15",
@@ -477,7 +477,8 @@ export const FOURNISSEURS: FournisseurInitial[] = [
     heureLimite: "16:00",
     statut: "a_verifier",
     articles: [
-      ["Cheddar en tranches", "carton de 400 tranches", 400],
+      // Acheté et réceptionné au kg (tranches de 20 g : 50 tranches par kg), compté en tranches.
+      ["Cheddar en tranches", "kg", 50],
       ["Cheddar râpé", "kg", 1],
       ["Mix soft serve", "L", 1],
       ["Frites de patates douces surgelées", "carton de 10 kg", 10],
@@ -510,6 +511,9 @@ export const FOURNISSEURS: FournisseurInitial[] = [
       ["Sprite", "pack de 24", 24],
       ["Hawai", "pack de 24", 24],
       ["Eau", "pack de 12", 12],
+      ["Oulmes", "pack de 12", 12],
+      ["Jalapeños", "kg", 1],
+      ["Bacon", "kg", 1],
     ],
   },
   {
@@ -520,11 +524,12 @@ export const FOURNISSEURS: FournisseurInitial[] = [
     validationRequise: true,
     statut: "a_verifier",
     articles: [
-      ["Boîte burger", "carton de 500", 500],
-      ["Barquette frites", "carton de 500", 500],
-      ["Sac papier", "paquet de 250", 250],
-      ["Gobelet 33 cl", "carton de 1000", 1000],
-      ["Stickers", "rouleau de 500", 500],
+      // Les emballages se comptent en paquets : quantité de paquets par unité de commande.
+      ["Boîte burger", "carton de 500", 10],
+      ["Barquette frites", "carton de 500", 10],
+      ["Sac papier", "paquet de 250", 1],
+      ["Gobelet 33 cl", "carton de 1000", 20],
+      ["Stickers", "rouleau de 500", 1],
     ],
   },
   {
@@ -550,14 +555,15 @@ export const FOURNISSEURS: FournisseurInitial[] = [
 
 /** Articles hors moteur (emballages, consommables, entretien, tenues, matériel) : stock minimum et cible fixes. */
 export const ARTICLES_HORS_VENTES: { nom: string; famille: string; nature: "emballage" | "consommable" | "tenue" | "materiel"; unite: string; stockMinimum: number; stockCible: number; structurant?: boolean }[] = [
-  { nom: "Boîte burger", famille: "Emballages et stickers", nature: "emballage", unite: "unité", stockMinimum: 1500, stockCible: 4000, structurant: true },
-  { nom: "Barquette frites", famille: "Emballages et stickers", nature: "emballage", unite: "unité", stockMinimum: 1500, stockCible: 4000, structurant: true },
-  { nom: "Sac papier", famille: "Emballages et stickers", nature: "emballage", unite: "unité", stockMinimum: 500, stockCible: 1500 },
-  { nom: "Gobelet 33 cl", famille: "Emballages et stickers", nature: "emballage", unite: "unité", stockMinimum: 1000, stockCible: 3000 },
-  { nom: "Stickers", famille: "Emballages et stickers", nature: "emballage", unite: "unité", stockMinimum: 500, stockCible: 2000 },
+  // Emballages comptés en paquets (taille des paquets à confirmer), pas à l'unité.
+  { nom: "Boîte burger", famille: "Emballages et stickers", nature: "emballage", unite: "paquet de 50", stockMinimum: 30, stockCible: 80, structurant: true },
+  { nom: "Barquette frites", famille: "Emballages et stickers", nature: "emballage", unite: "paquet de 50", stockMinimum: 30, stockCible: 80, structurant: true },
+  { nom: "Sac papier", famille: "Emballages et stickers", nature: "emballage", unite: "paquet de 250", stockMinimum: 2, stockCible: 6 },
+  { nom: "Gobelet 33 cl", famille: "Emballages et stickers", nature: "emballage", unite: "paquet de 50", stockMinimum: 20, stockCible: 60 },
+  { nom: "Stickers", famille: "Emballages et stickers", nature: "emballage", unite: "rouleau de 500", stockMinimum: 1, stockCible: 4 },
   { nom: "Serviettes", famille: "Consommables de salle", nature: "consommable", unite: "paquet", stockMinimum: 10, stockCible: 40 },
   { nom: "Couverts jetables", famille: "Consommables de salle", nature: "consommable", unite: "paquet", stockMinimum: 5, stockCible: 20 },
-  { nom: "Assiettes", famille: "Consommables de salle", nature: "consommable", unite: "unité", stockMinimum: 100, stockCible: 300 },
+  { nom: "Assiettes", famille: "Consommables de salle", nature: "consommable", unite: "paquet de 50", stockMinimum: 2, stockCible: 6 },
   { nom: "Dégraissant", famille: "Entretien et hygiène", nature: "consommable", unite: "bidon", stockMinimum: 2, stockCible: 6 },
   { nom: "Gants jetables", famille: "Entretien et hygiène", nature: "consommable", unite: "boîte", stockMinimum: 5, stockCible: 20 },
   { nom: "Sacs poubelle", famille: "Entretien et hygiène", nature: "consommable", unite: "rouleau", stockMinimum: 5, stockCible: 20 },

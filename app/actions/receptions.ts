@@ -9,6 +9,7 @@ import {
   retirerLigneReception,
   saisirControles,
   saisirLigneReception,
+  signalerNonLivraison,
   validerReception,
   type DecisionReception,
 } from "@/lib/services/receptions";
@@ -28,9 +29,10 @@ export async function actionCreerReception(fournisseurId: number, achatDirect = 
   }
 }
 
+/** Quantité saisie dans l'unité du BL (kg pour le cheddar), convertie en unités de comptage par le serveur. */
 export async function actionSaisirLigneReception(receptionId: number, articleId: number, qteRecue: number | null): Promise<void> {
   const s = await actionAvecDroit("receptions:ecrire");
-  await saisirLigneReception(acteur(s), receptionId, articleId, { qteRecue });
+  await saisirLigneReception(acteur(s), receptionId, articleId, { qteRecue }, { enUniteReception: true });
 }
 
 export async function actionLigneDetail(
@@ -40,7 +42,7 @@ export async function actionLigneDetail(
 ): Promise<ResultatAction> {
   try {
     const s = await actionAvecDroit("receptions:ecrire");
-    await saisirLigneReception(acteur(s), receptionId, articleId, v);
+    await saisirLigneReception(acteur(s), receptionId, articleId, v, { enUniteReception: true });
     return { ok: true };
   } catch (e) {
     return erreur(e);
@@ -103,6 +105,17 @@ export async function actionRectifier(receptionId: number, motif: string): Promi
     const s = await actionAvecDroit("receptions:ecrire");
     const id = await creerRectificative(acteur(s), receptionId, motif);
     return { ok: true, redirection: `/receptions/${id}` };
+  } catch (e) {
+    return erreur(e);
+  }
+}
+
+/** La manager signale qu'une livraison attendue n'est pas venue : alerte immédiate aux achats et aux propriétaires. */
+export async function actionSignalerNonLivraison(commandeId: number, motif: string): Promise<ResultatAction> {
+  try {
+    const s = await actionAvecDroit("receptions:ecrire");
+    await signalerNonLivraison(acteur(s), commandeId, motif);
+    return { ok: true, message: "Signalé à la responsable achats et aux propriétaires." };
   } catch (e) {
     return erreur(e);
   }

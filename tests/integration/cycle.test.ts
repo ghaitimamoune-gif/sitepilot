@@ -155,7 +155,7 @@ describe.skipIf(!disponible)("cycle complet comptage, commande, réception", () 
 
   it("la clôture du vendredi passe la production et la consommation théoriques", async () => {
     maintenant("2026-11-06T23:20:00+01:00");
-    const { rapport } = await cloturerJournee(manager, "2026-11-06", { caRealise: 18760, couverts: 410, especes: 6000, carte: 12760, manquant: 0, faitMarquant: "RAS" });
+    const { rapport } = await cloturerJournee(manager, "2026-11-06", { caRealise: 18760, tickets: 110, especes: 6000, carte: 12760, manquant: 0, faitMarquant: "RAS" });
     expect(rapport).toContain("CA réalisé");
     const boulettes = await idArticle("Boulettes smash pressées");
     const mvts = await db.select().from(schema.mouvementsStock).where(eq(schema.mouvementsStock.origineType, "journee:2026-11-06"));
@@ -406,7 +406,7 @@ describe.skipIf(!disponible)("coût matière", () => {
       await enregistrerPrix(owner, { articleFournisseurId: af.id, montant, tvaPct: 0, estTtc: false, date: "2026-11-01" });
     };
     await prix(ids.viande, "Boucherie (viande)", 80); // 80 DH / kg
-    await prix(ids.cheddar, "Grossiste épicerie et surgelés", 200); // carton de 400 tranches → 0,5 DH
+    await prix(ids.cheddar, "Grossiste épicerie et surgelés", 25); // 25 DH le kg, 50 tranches par kg → 0,5 DH
     await prix(ids.pdt, "Primeur (fruits et légumes)", 100); // sac de 25 kg → 4 DH / kg
     await prix(ids.tenders, "Grossiste épicerie et surgelés", 250); // carton de 5 kg → 50 DH / kg
     // Jeudi soir : comptage de fermeture (sert de stock du matin pour le cheddar et les tenders).

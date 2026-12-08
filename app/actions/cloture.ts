@@ -12,12 +12,12 @@ export async function actionCloturer(_etat: ResultatAction | null, data: FormDat
     if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return { ok: false, erreur: "Date invalide." };
     const caRealise = parseNombre(String(data.get("caRealise") ?? ""));
     if (caRealise === null || caRealise < 0) return { ok: false, erreur: "Le CA réalisé est obligatoire." };
-    const couverts = parseNombre(String(data.get("couverts") ?? ""));
+    const tickets = parseNombre(String(data.get("tickets") ?? ""));
     await cloturerJournee(acteur(s), date, {
       caRealise,
       caMidi: parseNombre(String(data.get("caMidi") ?? "")),
       caSoir: parseNombre(String(data.get("caSoir") ?? "")),
-      couverts: couverts === null ? null : Math.round(couverts),
+      tickets: tickets === null ? null : Math.round(tickets),
       especes: parseNombre(String(data.get("especes") ?? "")),
       carte: parseNombre(String(data.get("carte") ?? "")),
       manquant: parseNombre(String(data.get("manquant") ?? "")),

@@ -6,6 +6,8 @@ import { cache } from "react";
 import { db, schema } from "@/lib/db";
 import { chargerParametres, nombreDepuis } from "@/lib/services/parametres";
 import { journaliser } from "@/lib/services/journal";
+import { remplacementPourPin, remplacementValide } from "@/lib/services/remplacements";
+import { journeeExploitation } from "@/lib/dates";
 import { empreinte, jetonAleatoire, normaliserCode, signer, verifierSignature, verifierPinHash } from "./crypto";
 import { aLeDroit, type Droit, type Role, type Zone } from "./droits";
 import { normaliserPrenom, prenomValide, presenterPrenom } from "./prenom";
@@ -28,6 +30,8 @@ export interface Session {
   };
   personne: { id: number; prenom: string };
   appareilId: number;
+  /** Session d'un remplaçant temporaire : jusqu'à quand. */
+  remplacement: { id: number; fin: string } | null;
 }
 
 const cookieOptions = (maxAge: number) => ({
@@ -139,7 +143,7 @@ export async function verifierPin(
     return { ok: false, erreur: "Trop de codes erronés. Réessayez dans quelques minutes.", verrouilleJusqua: v.jusqua! };
   }
   const propre = pin.replace(/\D/g, "");
-  let trouve: { id: number; role: Role } | null = null;
+  let trouve: { id: number; role: Role; remplacementId?: number } | null = null;
   if (propre.length === 4 || propre.length === 6) {
     const candidats = await db
       .select({ id: schema.postes.id, role: schema.postes.role, pinHash: schema.postes.pinHash })
@@ -154,6 +158,11 @@ export async function verifierPin(
       }
     }
   }
+  // Sinon, le code provisoire d'un remplacement en cours ouvre le poste remplacé.
+  if (!trouve && propre.length === 4) {
+    const r = await remplacementPourPin(propre);
+    if (r) trouve = { id: r.posteId, role: r.role, remplacementId: r.id };
+  }
   await db.insert(schema.tentativesPin).values({ appareilId: appareil.id, reussie: trouve !== null });
   if (!trouve) {
     await journaliser(null, "appareil", "pin_errone", { entiteId: appareil.id });
@@ -165,20 +174,30 @@ export async function verifierPin(
     return { ok: false, erreur: `Code incorrect. ${apres.restantes} ${apres.restantes > 1 ? "essais restants" : "essai restant"}.` };
   }
   const jar = await cookies();
-  jar.set(COOKIE_PIN, signer(String(trouve.id), 300), cookieOptions(300));
+  jar.set(COOKIE_PIN, signer(trouve.remplacementId ? `${trouve.id}:${trouve.remplacementId}` : String(trouve.id), 300), cookieOptions(300));
   return { ok: true, posteId: trouve.id };
 }
 
 /** Poste autorisé par le PIN, en attente du prénom. */
-export async function posteApresPin(): Promise<{ id: number; nom: string; role: Role } | null> {
+export async function posteApresPin(): Promise<{
+  id: number;
+  nom: string;
+  role: Role;
+  remplacement: { id: number; prenom: string; fin: string } | null;
+} | null> {
   const jar = await cookies();
   const valeur = verifierSignature(jar.get(COOKIE_PIN)?.value);
   if (!valeur) return null;
+  const [posteId, remplacementId] = valeur.split(":").map(Number);
   const [p] = await db
     .select({ id: schema.postes.id, nom: schema.postes.nom, role: schema.postes.role })
     .from(schema.postes)
-    .where(and(eq(schema.postes.id, Number(valeur)), eq(schema.postes.actif, true)));
-  return p ?? null;
+    .where(and(eq(schema.postes.id, posteId), eq(schema.postes.actif, true)));
+  if (!p) return null;
+  if (!remplacementId) return { ...p, remplacement: null };
+  const [r] = await db.select().from(schema.remplacements).where(eq(schema.remplacements.id, remplacementId));
+  if (!r || r.posteId !== p.id || !remplacementValide(r)) return null;
+  return { ...p, remplacement: { id: r.id, prenom: r.prenom, fin: r.fin } };
 }
 
 export async function prenomsDuPoste(posteId: number): Promise<{ id: number; prenom: string }[]> {
@@ -198,12 +217,20 @@ export async function ouvrirSession(prenom: string): Promise<{ ok: true; role: R
   if (!appareil) return { ok: false, erreur: "Appareil non enrôlé." };
   const poste = await posteApresPin();
   if (!poste) return { ok: false, erreur: "Le code PIN a expiré, recommencez." };
+  // Un remplaçant travaille toujours sous le prénom enregistré par la manager.
+  if (poste.remplacement) return demarrerSession(poste.id, poste.role, poste.remplacement.prenom, appareil.id, poste.remplacement.id);
   if (!prenomValide(prenom)) return { ok: false, erreur: "Prénom invalide (2 à 30 lettres)." };
   return demarrerSession(poste.id, poste.role, prenom, appareil.id);
 }
 
 /** Retrouve (ou crée) la personne de ce prénom sur le poste, puis ouvre la session sur cet appareil. */
-async function demarrerSession(posteId: number, role: Role, prenom: string, appareilId: number): Promise<{ ok: true; role: Role; personneId: number }> {
+async function demarrerSession(
+  posteId: number,
+  role: Role,
+  prenom: string,
+  appareilId: number,
+  remplacementId: number | null = null,
+): Promise<{ ok: true; role: Role; personneId: number }> {
   const poste = { id: posteId, role };
   const appareil = { id: appareilId };
   const norm = normaliserPrenom(prenom);
@@ -230,7 +257,7 @@ async function demarrerSession(posteId: number, role: Role, prenom: string, appa
   const jeton = jetonAleatoire();
   const [s] = await db
     .insert(schema.sessions)
-    .values({ jetonHash: empreinte(jeton), posteId: poste.id, personneId: personne.id, appareilId: appareil.id })
+    .values({ jetonHash: empreinte(jeton), posteId: poste.id, personneId: personne.id, appareilId: appareil.id, remplacementId })
     .returning();
   // Le cookie dure ; c'est l'inactivité (12 h par défaut), vérifiée côté serveur, qui ferme la session.
   const jar = await cookies();
@@ -271,6 +298,16 @@ export const sessionCourante = cache(async (): Promise<Session | null> => {
     .innerJoin(schema.personnes, eq(schema.personnes.id, schema.sessions.personneId))
     .where(and(eq(schema.sessions.jetonHash, empreinte(jeton)), isNull(schema.sessions.fermeeLe)));
   if (!row || !row.poste.actif) return null;
+  let remplacement: Session["remplacement"] = null;
+  if (row.s.remplacementId) {
+    // Fin (ou arrêt) du remplacement : la session se ferme.
+    const [r] = await db.select().from(schema.remplacements).where(eq(schema.remplacements.id, row.s.remplacementId));
+    if (!r || !remplacementValide(r, journeeExploitation())) {
+      await db.update(schema.sessions).set({ fermeeLe: new Date() }).where(eq(schema.sessions.id, row.s.id));
+      return null;
+    }
+    remplacement = { id: r.id, fin: r.fin };
+  }
   const p = await chargerParametres();
   const heures = nombreDepuis(p, "session_duree_heures");
   const limite = Date.now() - heures * 3600 * 1000;
@@ -296,6 +333,7 @@ export const sessionCourante = cache(async (): Promise<Session | null> => {
     },
     personne: { id: row.personne.id, prenom: row.personne.prenom },
     appareilId: row.s.appareilId,
+    remplacement,
   };
 });
 

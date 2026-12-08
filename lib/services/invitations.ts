@@ -72,7 +72,8 @@ async function pinDejaPris(pin: string, saufPosteId: number): Promise<boolean> {
     if (p.id === saufPosteId) continue;
     if (await verifierPinHash(pin, p.pinHash)) return true;
   }
-  return false;
+  const { pinPrisParRemplacement } = await import("./remplacements");
+  return pinPrisParRemplacement(pin);
 }
 
 /**

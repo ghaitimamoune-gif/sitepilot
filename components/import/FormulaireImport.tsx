@@ -2,20 +2,64 @@
 
 import { useState } from "react";
 import { actionImporter, actionRattacherLibelle } from "@/app/actions/import";
-import { BoutonAction } from "@/components/ui/BoutonAction";
+import { BoutonAction, type ResultatAction } from "@/components/ui/BoutonAction";
 import { ChampNombre } from "@/components/ui/ChampNombre";
 import { Formulaire } from "@/components/ui/Formulaire";
 import { Champ } from "@/components/ui/primitives";
 
+/** Première ligne d'un CSV : l'export détaillé a une date et un n° de ticket par ligne. */
+async function natureCsv(f: File): Promise<"detaille" | "produits"> {
+  try {
+    const debut = (await f.slice(0, 4096).text()).toLowerCase();
+    return /ticket/.test(debut) && /date/.test(debut) ? "detaille" : "produits";
+  } catch {
+    return "produits";
+  }
+}
+
+/**
+ * Un mois de ventes en CSV pèse plusieurs Mo : le fichier est compressé dans le navigateur
+ * avant l'envoi (dix fois plus léger), puis décompressé par le serveur.
+ */
+async function envoyer(etat: ResultatAction | null, data: FormData): Promise<ResultatAction> {
+  const f = data.get("fichier");
+  if (f instanceof File && f.size > 512 * 1024 && typeof CompressionStream !== "undefined") {
+    try {
+      const gz = await new Response(f.stream().pipeThrough(new CompressionStream("gzip"))).blob();
+      data.set("fichier", new File([gz], `${f.name}.gz`, { type: "application/gzip" }));
+    } catch {
+      // Navigateur sans compression : le fichier part tel quel.
+    }
+  }
+  return actionImporter(etat, data);
+}
+
 export function FormulaireImport() {
-  const [csv, setCsv] = useState(false);
+  const [nature, setNature] = useState<"xlsx" | "detaille" | "produits">("xlsx");
   return (
-    <Formulaire action={actionImporter} bouton="Importer" className="card">
-      <Champ label="Fichier de lacaisse.ma" aide="Rapport détaillé des ventes (.xlsx, feuille EXPORT DES VENTES) ou ventes par produit (.csv ;)">
-        <input type="file" name="fichier" accept=".xlsx,.xls,.csv" className="input" required onChange={(e) => setCsv(/\.csv$/i.test(e.target.files?.[0]?.name ?? ""))} />
+    <Formulaire action={envoyer} bouton="Importer" className="card">
+      <Champ label="Fichier de lacaisse.ma" aide="Rapport détaillé des ventes (.xlsx ou .csv, une ligne par article vendu) ou ventes par produit d'une période (.csv)">
+        <input
+          type="file"
+          name="fichier"
+          accept=".xlsx,.xls,.csv"
+          className="input"
+          required
+          onChange={async (e) => {
+            const f = e.target.files?.[0];
+            setNature(f && /\.csv$/i.test(f.name) ? await natureCsv(f) : "xlsx");
+          }}
+        />
       </Champ>
-      {!csv ? (
-        <Champ label="CA TTC de la période (contrôle, facultatif)" aide="Sert si la feuille SYNTHESE est absente. Le total des lignes doit lui être égal, sinon l'import est refusé.">
+      {nature !== "produits" ? (
+        <Champ
+          label={nature === "detaille" ? "CA TTC de la période (total de la caisse)" : "CA TTC de la période (contrôle, facultatif)"}
+          aide={
+            nature === "detaille"
+              ? "Un export CSV n'a pas de feuille SYNTHESE : saisissez le total de la caisse pour la période. Le total des lignes doit lui être égal, sinon l'import est refusé."
+              : "Sert si la feuille SYNTHESE est absente. Le total des lignes doit lui être égal, sinon l'import est refusé."
+          }
+        >
           <ChampNombre name="totalAttendu" />
         </Champ>
       ) : (

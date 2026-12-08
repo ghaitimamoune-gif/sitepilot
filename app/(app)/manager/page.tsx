@@ -1,13 +1,16 @@
 import Link from "next/link";
 import { ListeAlertes, type AlerteVue } from "@/components/ListeAlertes";
+import { LivraisonsAttendues } from "@/components/receptions/LivraisonsAttendues";
 import { CarteTache } from "@/components/taches/CarteTache";
 import { Badge, Carte, EnTete, Ligne, Vide } from "@/components/ui/primitives";
+import { aLeDroit } from "@/lib/auth/droits";
 import { exigerDroit } from "@/lib/auth/session";
-import { dateLongue, instantCourt, journeeExploitation } from "@/lib/dates";
+import { dateCourte, dateLongue, instantCourt, journeeExploitation } from "@/lib/dates";
 import { fmtDH } from "@/lib/format";
 import { alertesOuvertes } from "@/lib/services/alertes";
 import { clotureDuJour } from "@/lib/services/cloture";
-import { receptionsDuJour } from "@/lib/services/receptions";
+import { livraisonsAttendues, receptionsDuJour } from "@/lib/services/receptions";
+import { remplacementsActifs } from "@/lib/services/remplacements";
 import { genererTachesDuJour, tachesDuPoste, tachesRemonteesPour } from "@/lib/services/taches";
 import { serialiser } from "@/lib/vues";
 
@@ -15,12 +18,15 @@ export default async function PageManager() {
   const s = await exigerDroit("cloture:ecrire");
   const journee = journeeExploitation();
   await genererTachesDuJour(journee);
-  const [taches, receptions, remontees, alertes, cloture] = await Promise.all([
+  const gereComptes = aLeDroit(s.poste.role, "comptes:employes");
+  const [taches, receptions, remontees, alertes, cloture, attendues, remplacements] = await Promise.all([
     tachesDuPoste(s.poste.id, journee),
     receptionsDuJour(journee),
     tachesRemonteesPour("manager", journee),
     alertesOuvertes({ role: s.poste.role, posteId: s.poste.id }),
     clotureDuJour(journee),
+    livraisonsAttendues(journee),
+    gereComptes ? remplacementsActifs() : Promise.resolve([]),
   ]);
   const restantes = taches.filter((t) => ["a_faire", "a_refaire", "en_retard", "bloquee"].includes(t.statut));
   return (
@@ -52,6 +58,9 @@ export default async function PageManager() {
             </div>
           )}
         </Carte>
+        <Carte titre={`Livraisons attendues aujourd'hui (${attendues.length})`} action={<Link href="/receptions" className="lien text-sm text-brand">Réceptions</Link>}>
+          <LivraisonsAttendues livraisons={attendues} peutEcrire={aLeDroit(s.poste.role, "receptions:ecrire")} />
+        </Carte>
         <Carte titre="Réceptions du jour" action={<Link href="/receptions/nouvelle" className="btn-brand btn-sm">Nouvelle</Link>}>
           {receptions.length === 0 ? (
             <Vide>Aucune livraison saisie. Les livraisons arrivent le matin, avant le service.</Vide>
@@ -71,9 +80,25 @@ export default async function PageManager() {
               CA réalisé {fmtDH(cloture.caRealise)} ({cloture.source === "import" ? "import caisse" : "saisi"}). Rapport {cloture.rapport ? "composé" : "à composer"}.
             </p>
           ) : (
-            <p className="text-sm text-muted">Après le service : CA, couverts, espèces, carte, manquant, fait marquant, puis envoi du rapport.</p>
+            <p className="text-sm text-muted">Après le service : CA, nombre de tickets, espèces, carte, manquant, fait marquant, puis envoi du rapport.</p>
           )}
         </Carte>
+        {gereComptes && !s.remplacement && (
+          <Carte titre="Remplacement d'un responsable" action={<Link href="/comptes" className="btn-ghost btn-sm">{remplacements.length ? "Gérer" : "Créer"}</Link>}>
+            {remplacements.length ? (
+              <ul className="text-sm">
+                {remplacements.map((r) => (
+                  <li key={r.id}>
+                    <span className="font-semibold">{r.prenom}</span> remplace {r.posteNom} jusqu&apos;au {dateCourte(r.fin)}
+                    {!r.enCours && <span className="text-muted"> (à partir du {dateCourte(r.debut)})</span>}
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="text-sm text-muted">Un responsable salle, achats ou cuisine absent ? Créez un code provisoire pour la personne qui le remplace.</p>
+            )}
+          </Carte>
+        )}
       </div>
     </>
   );

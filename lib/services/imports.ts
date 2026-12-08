@@ -85,10 +85,15 @@ export async function importerRapportDetaille(acteur: Acteur, contenu: Buffer, n
     for (let i = 0; i < valeurs.length; i += 500) await tx.insert(schema.ventes).values(valeurs.slice(i, i + 500));
     for (const d of dates) {
       const total = analyse.parJour.get(d) ?? 0;
+      // Le nombre de tickets du jour vient aussi du fichier (numéros de ticket distincts).
+      const tickets = analyse.ticketsParJour.get(d) ?? null;
       await tx
         .insert(schema.cloturesJournee)
-        .values({ date: d, caRealise: String(total), source: "import", posteId: acteur.posteId, personneId: acteur.personneId, modifieLe: new Date() })
-        .onConflictDoUpdate({ target: schema.cloturesJournee.date, set: { caRealise: String(total), source: "import", modifieLe: new Date() } });
+        .values({ date: d, caRealise: String(total), tickets, source: "import", posteId: acteur.posteId, personneId: acteur.personneId, modifieLe: new Date() })
+        .onConflictDoUpdate({
+          target: schema.cloturesJournee.date,
+          set: { caRealise: String(total), source: "import", modifieLe: new Date(), ...(tickets !== null ? { tickets } : {}) },
+        });
     }
     await journaliser(acteur, "import_ventes", "importer", { entiteId: imp.id, apres: { fichier: nomFichier, dates, total: analyse.total }, tx });
     return imp.id;

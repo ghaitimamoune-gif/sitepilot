@@ -9,7 +9,7 @@ import { schema } from "@/lib/db";
 import { codeEnrolementAleatoire, hacherPin, PIN_NON_DEFINI } from "@/lib/auth/crypto";
 import { estUnitePiece } from "@/lib/services/moteur";
 import { PARAMETRES_DEFAUT } from "@/lib/services/parametres";
-import { ARTICLES_ACHETES, FAMILLES_COMPTAGE, FAMILLES_PERTE, PREPARATIONS, PRODUITS, RECETTES, type ArticleInitial } from "./moteur";
+import { ARTICLES_ACHETES, COEFFICIENTS_MESURES, FAMILLES_COMPTAGE, FAMILLES_PERTE, JOURS_FERIES, PREPARATIONS, PRODUITS, RECETTES, type ArticleInitial } from "./moteur";
 import { ARTICLES_HORS_VENTES, FOURNISSEURS, POSTES, TACHES } from "./postes-taches";
 
 const s = (n: number | null | undefined) => (n === null || n === undefined ? null : String(n));
@@ -27,6 +27,11 @@ export interface OptionsChargement {
    * du fichier postes-taches.ts sont utilisés (développement et recette uniquement).
    */
   pinsInconnus?: boolean;
+  /**
+   * Recette du moteur : coefficients du classeur (jeu d'essai du brief) au lieu des
+   * coefficients mesurés sur les ventes réelles.
+   */
+  coefficientsClasseur?: boolean;
 }
 
 export async function chargerDonneesInitiales(db: Db, log: (m: string) => void = () => undefined, options: OptionsChargement = {}): Promise<ResultatChargement> {
@@ -130,10 +135,17 @@ export async function chargerDonneesInitiales(db: Db, log: (m: string) => void =
       .values({ nom: p.nom, libellesCaisse: p.libellesCaisse ?? [p.nom], categorie: p.categorie, ordre: i + 1 })
       .onConflictDoUpdate({ target: schema.produitsVendus.nom, set: { ordre: i + 1, categorie: p.categorie } })
       .returning({ id: schema.produitsVendus.id });
+    // Coefficients mesurés sur les ventes réelles quand ils existent, sinon valeurs du classeur.
+    const mesure = options.coefficientsClasseur ? undefined : COEFFICIENTS_MESURES.valeurs[p.nom];
     for (const type of ["semaine", "weekend"] as const) {
       await db
         .insert(schema.coefficients)
-        .values({ produitId: row.id, typeJournee: type, valeurMesuree: String(p.coef[type]), periodeMesure: type === "semaine" ? "27-30 octobre 2026" : "24-25 octobre 2026" })
+        .values({
+          produitId: row.id,
+          typeJournee: type,
+          valeurMesuree: String(mesure ? mesure[type] : p.coef[type]),
+          periodeMesure: mesure ? COEFFICIENTS_MESURES.periode : type === "semaine" ? "27-30 octobre 2026" : "24-25 octobre 2026",
+        })
         .onConflictDoNothing();
     }
     for (const [article, q] of p.composants) {
@@ -141,6 +153,11 @@ export async function chargerDonneesInitiales(db: Db, log: (m: string) => void =
       if (!aid) throw new Error(`Composant inconnu : ${article}`);
       await db.insert(schema.nomenclature).values({ produitId: row.id, articleId: aid, quantite: String(q) }).onConflictDoNothing();
     }
+  }
+
+  log("Jours fériés…");
+  for (const j of JOURS_FERIES) {
+    await db.insert(schema.calendrier).values({ date: j.date, ouvert: true, typeJournee: "weekend", note: j.note }).onConflictDoNothing();
   }
 
   log("Fournisseurs…");

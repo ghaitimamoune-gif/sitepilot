@@ -103,7 +103,7 @@ export async function chargerDemo(log: (message: string) => void = () => undefin
   await prix("Viande hachée fraîche (80/20)", B, 85, ilYa(1)); // hausse de 6 % : alerte
   const tarifs: [string, string, number][] = [
     ["Salade iceberg", P, 14], ["Tomates", P, 9], ["Pommes de terre", P, 112], ["Oignons", P, 6], ["Citrons", P, 12],
-    ["Cheddar en tranches", G, 240], ["Cheddar râpé", G, 110], ["Mix soft serve", G, 28], ["Frites de patates douces surgelées", G, 280],
+    ["Cheddar en tranches", G, 110], ["Cheddar râpé", G, 110], ["Mix soft serve", G, 28], ["Frites de patates douces surgelées", G, 280],
     ["Chicken tenders surgelés", G, 310], ["Mayonnaise", G, 135], ["Ketchup Heinz", G, 160], ["Moutarde américaine", G, 38],
     ["Cornichons", G, 120], ["Parmesan râpé", G, 180], ["Crispy onions", G, 90], ["Sauce fromage", G, 70], ["Nutella", G, 95],
     ["Coca Cola", G, 120], ["Coca Zero", G, 120], ["Sprite", G, 110], ["Hawai", G, 115], ["Eau", G, 36], ["Huile de friture", G, 210],
@@ -121,7 +121,7 @@ export async function chargerDemo(log: (message: string) => void = () => undefin
     await db.insert(schema.cloturesJournee).values({
       date: d,
       caRealise: String(ca),
-      couverts: Math.round(ca / 46),
+      tickets: Math.round(ca / 170),
       especes: String(Math.round(ca * 0.32)),
       carte: String(Math.round(ca * 0.68)),
       manquant: "0",
@@ -145,7 +145,8 @@ export async function chargerDemo(log: (message: string) => void = () => undefin
       await db.insert(schema.mouvementsStock).values({ articleId, nature: "comptage", quantite: String(q), stockApres: String(q), origineType: "comptage", origineId: c.id, posteId: cuisine.posteId, personneId: cuisine.personneId, at });
     }
   };
-  // Dernier mercredi : comptage hebdomadaire et mensuel, environ 5 jours de besoin en stock.
+  // Dernier mercredi : comptage hebdomadaire et mensuel, environ 10 jours de besoin en stock
+  // (il en reste environ 5 aujourd'hui une fois les ventes réelles importées).
   let mercredi = ilYa(1);
   while (D.jourSemaine(mercredi) !== 3) mercredi = D.ajouterJours(mercredi, -1);
   const charge = await chargerMoteur();
@@ -156,12 +157,12 @@ export async function chargerDemo(log: (message: string) => void = () => undefin
       if (a.familleId !== f.id || a.statut === "archive") continue;
       let q: number;
       if (a.lieAuxVentes && a.nature !== "preparation") {
-        const besoin = moteur.besoinSurJours(a.id, cal.joursOuverts(mercredi, 5));
+        const besoin = moteur.besoinSurJours(a.id, cal.joursOuverts(mercredi, 10));
         q = besoin > 0 ? besoin * (0.8 + ((a.id * 37) % 40) / 100) : 2;
       } else {
         q = ((a.stockMinimum ?? 0) + (a.stockCibleFixe ?? 0)) / 2;
       }
-      lignes.push([a.id, a.estPiece ? Math.round(q) : Math.round(q * 10) / 10]);
+      lignes.push([a.id, a.estPiece ? Math.max(1, Math.round(q)) : Math.max(0.1, Math.round(q * 10) / 10)]);
     }
     await comptageDirect(nomFamille, mercredi, "15:45", lignes);
     log(`  comptage hebdomadaire « ${nomFamille} » : ${lignes.length} articles`);
@@ -183,7 +184,8 @@ export async function chargerDemo(log: (message: string) => void = () => undefin
     ["Viande hachée fraîche (80/20)", 4], ["Salade iceberg", 1.5], ["Tomates", 3], ["Pommes de terre", 25], ["Oignons", 4], ["Citrons", 2],
     ["Boulettes smash pressées", 40], ["Pains burger", 0], ["Salade iceberg taillée", 0.3], ["Tomates en rondelles", 0.6],
     ["Oignons rouges en rondelles", 0.8], ["Oignon haché", 0.1], ["Frites taillées et trempées", 5], ["Sauce Easy", 3],
-    ["Sweet creamy, sauce finie", 0.6], ["Mayo truffe", 0.4], ["Oignons caramélisés", 0.2], ["Boules de pâte à cookies", 20],
+    ["Sweet creamy, sauce finie", 0.6], ["Mayo truffe", 0.4], ["Oignons caramélisés", 0.2], ["Boules de pâte à cookies classic", 10],
+    ["Boules de pâte à cookies double trouble", 5], ["Boules de pâte à cookies caramel beurre salé", 6],
     ["Concentré de citronnade", 4], ["Sirop de sucre", 3],
   ];
   for (const [nom, q] of matin) await saisirLigneComptage(cuisine, c.id, (await article(nom)).id, q);

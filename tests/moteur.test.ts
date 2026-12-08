@@ -95,7 +95,6 @@ const ATTENDU_PREPARATIONS: Record<string, { A: [number, number, number, number 
   "Sauce Easy": { A: [9.879, 4.939, 14.818, 6], B: [14.323, 5.015, 19.338, 7] },
   "Sweet creamy, sauce finie": { A: [0.3, 0.15, 0.45, 1], B: [0.812, 0.152, 0.964, 1] },
   "Mayo truffe": { A: [0.667, 0.333, 1.0, null], B: [1.106, 0.338, 1.444, null] },
-  "Boules de pâte à cookies": { A: [14.715, 7.357, 22.072, 1], B: [21.89, 7.47, 29.36, 2] },
   "Concentré de citronnade": { A: [10.888, 5.444, 16.332, 7], B: [15.842, 5.527, 21.369, 9] },
   "Sirop de sucre": { A: [6.533, 3.266, 9.799, 3], B: [9.505, 3.316, 12.822, 4] },
 };
@@ -117,6 +116,23 @@ describe("préparations du jour", () => {
       if (attendu.B[3] !== null) expect(f.batchs).toBe(attendu.B[3]);
     });
   }
+
+  // Les boules de pâte à cookies sont séparées par type de cookie : leur somme redonne la valeur du brief.
+  it("jeu A et B — boules de pâte à cookies, somme des trois types", () => {
+    const types = ["Boules de pâte à cookies classic", "Boules de pâte à cookies double trouble", "Boules de pâte à cookies caramel beurre salé"];
+    const somme = (m: ReturnType<typeof moteurA>, date: string) =>
+      types
+        .map((t) => m.preparationDuJour(donnees.idArticle(t), date))
+        .reduce((acc, f) => ({ aujourdHui: acc.aujourdHui + f.aujourdHui, avance: acc.avance + f.avance, total: acc.total + f.total }), { aujourdHui: 0, avance: 0, total: 0 });
+    const a = somme(moteurA(), A);
+    proche(a.aujourdHui, 14.715);
+    proche(a.avance, 7.357);
+    proche(a.total, 22.072);
+    const b = somme(moteurB(), B);
+    proche(b.aujourdHui, 21.89);
+    proche(b.avance, 7.47);
+    proche(b.total, 29.36);
+  });
 
   it("jeu B — l'avance est nulle la veille de fermeture pour les produits courts", () => {
     const m = moteurB();

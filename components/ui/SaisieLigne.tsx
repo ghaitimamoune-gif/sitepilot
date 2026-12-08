@@ -20,6 +20,9 @@ export function SaisieLigne({
   className,
   autoFocus,
   initialEnregistre,
+  unite,
+  decimales = true,
+  onEnregistre,
 }: {
   /** Clé unique de la ligne (par exemple comptage-12-article-5). */
   cle: string;
@@ -31,6 +34,12 @@ export function SaisieLigne({
   autoFocus?: boolean;
   /** Faux pour une valeur affichée mais pas encore enregistrée (estimation, par exemple). */
   initialEnregistre?: boolean;
+  /** Unité affichée à droite du champ (kg, paquet de 50…). */
+  unite?: string;
+  /** Faux pour une unité qui se compte à l'entier (pièces, paquets). */
+  decimales?: boolean;
+  /** Appelé quand la valeur est enregistrée sur le serveur (pour tenir à jour l'écran). */
+  onEnregistre?: (valeur: number | null) => void;
 }) {
   const [etat, setEtat] = useState<Etat>(valeurInitiale === null || initialEnregistre === false ? "vide" : "enregistre");
   const [pendingValeur, setPendingValeur] = useState<number | null | undefined>(undefined);
@@ -38,13 +47,22 @@ export function SaisieLigne({
   // Valeur connue du serveur ; « undefined » pour une valeur seulement affichée (une estimation à confirmer).
   const derniere = useRef<number | null | undefined>(initialEnregistre === false ? undefined : valeurInitiale);
   const stockageCle = `eb_pending_${cle}`;
+  // Les fonctions reçues changent à chaque rendu : on les garde dans des refs pour que l'envoi
+  // reste stable (sinon l'effet de reprise ci-dessous se relancerait à chaque rendu).
+  const enregistrerRef = useRef(enregistrer);
+  const onEnregistreRef = useRef(onEnregistre);
+  useEffect(() => {
+    enregistrerRef.current = enregistrer;
+    onEnregistreRef.current = onEnregistre;
+  });
 
   const envoyer = useCallback(
     async (v: number | null) => {
       setEtat("en_cours");
       try {
-        await enregistrer(v);
+        await enregistrerRef.current(v);
         derniere.current = v;
+        onEnregistreRef.current?.(v);
         try {
           localStorage.removeItem(stockageCle);
         } catch {
@@ -62,7 +80,7 @@ export function SaisieLigne({
         setEtat("attente");
       }
     },
-    [enregistrer, stockageCle],
+    [stockageCle],
   );
 
   // Au chargement : une valeur non transmise est reprise et renvoyée.
@@ -109,11 +127,14 @@ export function SaisieLigne({
 
   return (
     <div className={className}>
+      <div className="flex items-center gap-1">
       <ChampNombre
         defaultValue={pendingValeur !== undefined ? pendingValeur : valeurInitiale}
         placeholder={placeholder}
         disabled={disabled}
         autoFocus={autoFocus}
+        decimales={decimales}
+        aria-label={unite ? `Quantité en ${unite}` : undefined}
         onValeur={(v) => {
           if (timer.current) clearTimeout(timer.current);
           setEtat("en_cours");
@@ -126,6 +147,8 @@ export function SaisieLigne({
           }, 600);
         }}
       />
+      {unite && <span className="shrink-0 text-xs font-semibold text-muted">{unite}</span>}
+      </div>
       <span className={`mt-0.5 block min-h-[16px] text-right text-[11px] ${couleur[etat]}`} aria-live="polite">
         {libelle[etat]}
       </span>
