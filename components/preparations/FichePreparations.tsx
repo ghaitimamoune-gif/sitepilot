@@ -133,7 +133,7 @@ function Forcage({ date, articleId, forcee, motif, unite }: { date: string; arti
         <input className="input flex-1" placeholder="Motif" value={m} onChange={(e) => setM(e.target.value)} />
       </div>
       <div className="mt-2 flex gap-2">
-        <BoutonAction className="btn-brand btn-sm flex-1" action={() => actionForcerQuantite(date, articleId, q, m)} disabled={q === null || m.trim().length < 2}>
+        <BoutonAction className="btn-brand btn-sm flex-1" action={() => actionForcerQuantite(date, articleId, q, m)} manquants={[...(q === null ? ["La quantité à préparer."] : []), ...(m.trim().length < 2 ? ["Le motif du changement (pour les propriétaires)."] : [])]}>
           Forcer
         </BoutonAction>
         {forcee !== null && (

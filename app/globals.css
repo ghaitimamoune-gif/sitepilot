@@ -141,3 +141,9 @@ summary {
 .pulse {
   animation: eb-pulse 1.2s ease-in-out infinite;
 }
+
+/* Après un « Valider » refusé, les champs à compléter sont entourés de rouge. */
+.formulaire-essaye .input:invalid {
+  border-color: rgb(239 68 68);
+  box-shadow: 0 0 0 1px rgb(239 68 68);
+}

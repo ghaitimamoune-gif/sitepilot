@@ -379,19 +379,17 @@ async function enregistrerPrixDepuisReception(
 export async function validerReception(acteur: Acteur, receptionId: number): Promise<{ ok: true; lignes: ReceptionVue["lignes"] } | { ok: false; erreur: string }> {
   const r = await exigerBrouillon(receptionId);
   const lignes = await db.select().from(schema.receptionLignes).where(eq(schema.receptionLignes.receptionId, receptionId));
-  if (lignes.length === 0) return { ok: false, erreur: "Ajoutez au moins un article." };
-  const sansQuantite = lignes.filter((l) => Number(l.qteRecue) <= 0 && Number(l.qteRefusee) <= 0);
-  if (sansQuantite.length > 0) {
-    const charge0 = await chargerMoteur();
-    return {
-      ok: false,
-      erreur: `Quantité manquante : ${sansQuantite.map((l) => charge0.articles.get(l.articleId)?.nom ?? l.articleId).join(", ")}. Retirez la ligne si l'article n'a pas été livré.`,
-    };
-  }
-  const nbPhotos = (await compterPhotos("reception", [receptionId])).get(receptionId) ?? 0;
-  if (nbPhotos === 0) return { ok: false, erreur: "La photo du bon de livraison est obligatoire." };
-  if (!r.decision) return { ok: false, erreur: "Indiquez la décision : accepté, avec réserve ou refusé." };
   const charge = await chargerMoteur();
+  // Tout ce qui manque, en une seule fois, pour que l'employé complète sans essais successifs.
+  const aCompleter: string[] = [];
+  const nbPhotos = (await compterPhotos("reception", [receptionId])).get(receptionId) ?? 0;
+  if (nbPhotos === 0) aCompleter.push("La photo du bon de livraison (le papier du livreur, pas la marchandise).");
+  if (lignes.length === 0) aCompleter.push("Au moins un article reçu : ajoutez les articles livrés.");
+  for (const l of lignes.filter((x) => Number(x.qteRecue) <= 0 && Number(x.qteRefusee) <= 0)) {
+    aCompleter.push(`Quantité reçue de ${charge.articles.get(l.articleId)?.nom ?? `l'article ${l.articleId}`} (retirez la ligne s'il n'a pas été livré).`);
+  }
+  if (!r.decision) aCompleter.push("La décision : accepté, avec réserve ou refusé.");
+  if (aCompleter.length > 0) return { ok: false, erreur: aCompleter.join("\n") };
   const [fournisseur] = await db.select().from(schema.fournisseurs).where(eq(schema.fournisseurs.id, r.fournisseurId));
   const commandeLignes = r.commandeId
     ? await db.select().from(schema.commandeLignes).where(eq(schema.commandeLignes.commandeId, r.commandeId))

@@ -103,7 +103,7 @@ export function RattacherLibelles({ inconnus, produits, peutEcrire }: { inconnus
                   </option>
                 ))}
               </select>
-              <BoutonAction className="btn-brand btn-sm" action={() => actionRattacherLibelle(i.libelle, choix[i.libelle])} disabled={!choix[i.libelle]}>
+              <BoutonAction className="btn-brand btn-sm" action={() => actionRattacherLibelle(i.libelle, choix[i.libelle])} manquants={!choix[i.libelle] ? ["Le produit auquel rattacher ce libellé."] : []}>
                 OK
               </BoutonAction>
             </div>

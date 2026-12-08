@@ -133,7 +133,7 @@ export function FormulaireArticle({
                 </select>
               </label>
               <ChampNombre className="w-24" onValeur={(q) => setNouvel((x) => ({ ...x, q }))} placeholder="qté" />
-              <BoutonAction className="btn-ghost btn-sm" action={() => actionRecette(article.id!, nouvel.id, nouvel.q)} disabled={!nouvel.id || !nouvel.q}>+</BoutonAction>
+              <BoutonAction className="btn-ghost btn-sm" action={() => actionRecette(article.id!, nouvel.id, nouvel.q)} manquants={[...(!nouvel.id ? ["L'ingrédient."] : []), ...(!nouvel.q ? ["La quantité."] : [])]}>+</BoutonAction>
             </div>
           )}
         </Carte>

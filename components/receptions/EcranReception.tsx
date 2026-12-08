@@ -69,8 +69,17 @@ export function EcranReception({ vue, photos, catalogue, peutEcrire }: { vue: Re
   const proposes = articlesFournisseur.filter((a) => !presents.has(a.id));
   const resultats = recherche.trim().length >= 2 ? catalogue.filter((a) => !presents.has(a.id) && a.nom.toLowerCase().includes(recherche.toLowerCase())).slice(0, 8) : [];
   const recue = (l: LigneVue) => recues.get(l.articleId) ?? l.qteRecue;
-  const toutesQuantites = lignes.every((l) => recue(l) > 0 || l.qteRefusee > 0);
-  const pret = lignes.length > 0 && toutesQuantites && photos.length > 0 && !!reception.decision;
+  const sansQuantite = lignes.filter((l) => !(recue(l) > 0 || l.qteRefusee > 0));
+  // Ce qu'il reste à faire avant de valider, affiché si l'on appuie trop tôt sur « Valider la réception ».
+  const manquants = [
+    ...(photos.length === 0 ? ["La photo du bon de livraison (BL) : touchez « Photographier le BL » en haut de la page."] : []),
+    ...(lignes.length === 0 ? ["Au moins un article reçu : touchez un article dans « Articles que ce fournisseur livre »."] : []),
+    ...(sansQuantite.length > 0
+      ? [`La quantité reçue de : ${sansQuantite.map((l) => l.nom).join(", ")}. Si un article n'est pas venu, retirez sa ligne.`]
+      : []),
+    ...(!reception.decision ? ["La décision à l'arrivée (accepté, avec réserve ou refusé), puis appuyez sur « Enregistrer les contrôles »."] : []),
+  ];
+  const pret = manquants.length === 0;
   const prixEleves = lignes.filter((l) => {
     const e = ecartPrix(l.prixHt, l);
     return e !== null && e > vue.seuilPrix;
@@ -140,7 +149,11 @@ export function EcranReception({ vue, photos, catalogue, peutEcrire }: { vue: Re
           <div className="card flex flex-col gap-2">
             <p className="text-sm">Une réception validée ne se modifie plus. La rectificative annule celle-ci et la remplace, avec un motif visible des propriétaires.</p>
             <input className="input" placeholder="Motif de la rectification" value={motifRectif} onChange={(e) => setMotifRectif(e.target.value)} />
-            <BoutonAction className="btn-brand w-full" action={() => actionRectifier(reception.id, motifRectif)} disabled={motifRectif.trim().length < 3}>
+            <BoutonAction
+              className="btn-brand w-full"
+              action={() => actionRectifier(reception.id, motifRectif)}
+              manquants={motifRectif.trim().length < 3 ? ["Le motif de la rectification (3 caractères au minimum)."] : []}
+            >
               Créer la rectificative
             </BoutonAction>
           </div>
@@ -274,7 +287,7 @@ export function EcranReception({ vue, photos, catalogue, peutEcrire }: { vue: Re
         </Formulaire>
       </section>
 
-      <BoutonAction className="btn-brand w-full text-lg" action={() => actionValiderReception(reception.id)} disabled={!pret}>
+      <BoutonAction className="btn-brand w-full text-lg" action={() => actionValiderReception(reception.id)} manquants={manquants}>
         Valider la réception
       </BoutonAction>
       {!pret && (

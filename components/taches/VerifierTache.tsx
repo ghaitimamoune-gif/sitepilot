@@ -23,7 +23,7 @@ export function VerifierTache({ tacheId, statut, peutVerifier, peutAnnuler }: { 
           ) : (
             <>
               <textarea className="input" rows={2} placeholder="Ce qui doit être refait" value={commentaire} onChange={(e) => setCommentaire(e.target.value)} />
-              <BoutonAction className="btn-danger w-full" action={() => actionVerifierTache(tacheId, false, commentaire)} disabled={commentaire.trim().length < 2} apres={() => setRenvoi(false)}>
+              <BoutonAction className="btn-danger w-full" action={() => actionVerifierTache(tacheId, false, commentaire)} manquants={commentaire.trim().length < 2 ? ["Un commentaire : ce qu'il faut refaire et pourquoi."] : []} apres={() => setRenvoi(false)}>
                 Renvoyer à refaire
               </BoutonAction>
             </>

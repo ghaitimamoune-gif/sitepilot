@@ -69,6 +69,20 @@ export function DetailTache({ tache, photos, photosMax, estLeMien }: { tache: Ta
 
   const lienEcran = tache.ecranLie ? LIEN_ECRAN[tache.ecranLie]?.(tache) : null;
 
+  // Ce qu'il reste à faire avant « C'est fait » (le serveur vérifie de nouveau).
+  const pointsRestants = tache.points.filter((_, i) => !coches[i]);
+  const photosManquantes = tache.preuve === "photos" ? Math.max(0, tache.photosMin - photos.length) : 0;
+  const valeursManquantes =
+    tache.preuve === "valeurs" ? tache.valeurs.filter((_, i) => tache.valeursSaisies[i]?.valeur === null || tache.valeursSaisies[i]?.valeur === undefined) : [];
+  const manquants = [
+    ...pointsRestants.map((p) => `Point à cocher : ${p}`),
+    ...(photosManquantes > 0
+      ? [`${photosManquantes} ${photosManquantes > 1 ? "photos manquantes" : "photo manquante"} : prenez-la${photosManquantes > 1 ? "s" : ""} dans la rubrique « Photos ».`]
+      : []),
+    ...valeursManquantes.map((v) => `Valeur à saisir : ${v.label}${v.unite ? ` (${v.unite})` : ""}`),
+    ...(valeursManquantes.length > 0 ? ["Puis appuyez sur « Enregistrer les valeurs »."] : []),
+  ];
+
   return (
     <div className="flex flex-col gap-4">
       {tache.consigne && <p className="card whitespace-pre-line text-sm">{tache.consigne}</p>}
@@ -135,7 +149,7 @@ export function DetailTache({ tache, photos, photosMax, estLeMien }: { tache: Ta
 
       {modifiable && (
         <div className="flex flex-col gap-2">
-          <BoutonAction key={`fait-${photos.length}`} className="btn-brand w-full text-lg" action={() => actionTerminerTache(tache.id)}>
+          <BoutonAction key={`fait-${photos.length}`} className="btn-brand w-full text-lg" action={() => actionTerminerTache(tache.id)} manquants={manquants}>
             C&apos;est fait
           </BoutonAction>
           {!bloquer ? (
@@ -146,7 +160,11 @@ export function DetailTache({ tache, photos, photosMax, estLeMien }: { tache: Ta
             <div className="card flex flex-col gap-2">
               <label className="label">Motif du blocage</label>
               <textarea className="input" rows={2} value={motif} onChange={(e) => setMotif(e.target.value)} placeholder="Ce qui empêche de faire la tâche" />
-              <BoutonAction className="btn-danger w-full" action={() => actionBloquerTache(tache.id, motif)} disabled={motif.trim().length < 2}>
+              <BoutonAction
+                className="btn-danger w-full"
+                action={() => actionBloquerTache(tache.id, motif)}
+                manquants={motif.trim().length < 2 ? ["Le motif du blocage : ce qui empêche de faire la tâche."] : []}
+              >
                 Signaler bloquée
               </BoutonAction>
               <button type="button" className="text-sm text-muted" onClick={() => setBloquer(false)}>

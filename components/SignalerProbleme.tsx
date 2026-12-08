@@ -13,6 +13,7 @@ export function SignalerProbleme() {
   const [ouvert, setOuvert] = useState(false);
   const [texte, setTexte] = useState("");
   const [message, setMessage] = useState<string | null>(null);
+  const [aide, setAide] = useState(false);
   const [pending, start] = useTransition();
   return (
     <>
@@ -36,23 +37,44 @@ export function SignalerProbleme() {
             {message ? (
               <p className="mb-3 rounded-xl bg-emerald-50 px-3 py-2 text-sm text-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-100">{message}</p>
             ) : (
-              <textarea className="input mb-3" rows={5} value={texte} onChange={(e) => setTexte(e.target.value)} placeholder="Par exemple : le bouton est trop petit, la quantité de sauce me paraît fausse…" autoFocus />
+              <>
+                <textarea
+                  className={`input mb-3 ${aide ? "border-red-500" : ""}`}
+                  rows={5}
+                  value={texte}
+                  onChange={(e) => {
+                    setTexte(e.target.value);
+                    setAide(false);
+                  }}
+                  placeholder="Par exemple : le bouton est trop petit, la quantité de sauce me paraît fausse…"
+                  autoFocus
+                />
+                {aide && (
+                  <p role="alert" className="-mt-2 mb-3 text-sm font-medium text-red-600">
+                    Décrivez le problème en quelques mots avant d&apos;envoyer.
+                  </p>
+                )}
+              </>
             )}
             <div className="flex gap-2">
               {!message && (
                 <button
                   type="button"
-                  className="btn-brand flex-1"
-                  disabled={pending || texte.trim().length < 3}
-                  onClick={() =>
+                  className={`btn-brand flex-1 ${texte.trim().length < 3 ? "opacity-60" : ""}`}
+                  disabled={pending}
+                  onClick={() => {
+                    if (texte.trim().length < 3) {
+                      setAide(true);
+                      return;
+                    }
                     start(async () => {
                       const r = await actionSignalerProbleme(pathname, texte);
                       if (r && r.ok) {
                         setMessage(r.message ?? "Merci, c'est noté.");
                         setTexte("");
                       } else if (r && !r.ok) setMessage(r.erreur);
-                    })
-                  }
+                    });
+                  }}
                 >
                   {pending ? "…" : "Envoyer"}
                 </button>

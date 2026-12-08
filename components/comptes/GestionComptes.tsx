@@ -97,7 +97,12 @@ export function GestionComptes({
                   <span className="label">Nouveau code PIN ({p.role === "proprietaire" ? 6 : 4} chiffres)</span>
                   <input className="input" inputMode="numeric" value={pin} onChange={(e) => setPin(e.target.value.replace(/\D/g, "").slice(0, 6))} />
                 </label>
-                <BoutonAction className="btn-brand" action={() => actionChangerPin(p.id, pin)} disabled={pin.length !== (p.role === "proprietaire" ? 6 : 4)} apres={() => setPin("")}>
+                <BoutonAction
+                  className="btn-brand"
+                  action={() => actionChangerPin(p.id, pin)}
+                  manquants={pin.length !== (p.role === "proprietaire" ? 6 : 4) ? [`Un code de ${p.role === "proprietaire" ? 6 : 4} chiffres (${pin.length} saisi${pin.length > 1 ? "s" : ""}).`] : []}
+                  apres={() => setPin("")}
+                >
                   Changer
                 </BoutonAction>
               </div>
@@ -148,7 +153,7 @@ export function GestionComptes({
                                   <option key={y.id} value={y.id}>{y.prenom}</option>
                                 ))}
                               </select>
-                              <BoutonAction className="btn-ghost btn-sm" action={() => actionFusionnerPrenoms(x.id, fusion[x.id])} disabled={!fusion[x.id]}>OK</BoutonAction>
+                              <BoutonAction className="btn-ghost btn-sm" action={() => actionFusionnerPrenoms(x.id, fusion[x.id])} manquants={!fusion[x.id] ? ["Le prénom dans lequel fusionner."] : []}>OK</BoutonAction>
                             </>
                           )}
                           <BoutonAction className="text-xs text-muted underline" action={() => actionArchiverPrenom(x.id, !x.archivee)}>

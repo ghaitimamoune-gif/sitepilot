@@ -184,7 +184,8 @@ describe.skipIf(!disponible)("cycle complet comptage, commande, réception", () 
     await saisirLigneReception(manager, id, viande, { qteRecue: qteViande - 2 });
     const vue1 = (await receptionVue(id))!;
     expect(vue1.lignes[0].qteCommandee).toBeNull();
-    expect(await validerReception(manager, id)).toEqual({ ok: false, erreur: expect.stringMatching(/photo/i) });
+    // Tout ce qui manque est listé en une fois : la photo du BL et la décision.
+    expect(await validerReception(manager, id)).toEqual({ ok: false, erreur: expect.stringMatching(/photo[\s\S]*\n[\s\S]*décision/i) });
     await enregistrerPhoto(manager, "reception", id, PHOTO);
     expect(await validerReception(manager, id)).toEqual({ ok: false, erreur: expect.stringMatching(/décision/i) });
     await saisirControles(manager, id, { temperature: 2.5, dlcOk: true, emballagesOk: true, aspectOk: true, decision: "accepte" });
@@ -320,7 +321,7 @@ describe.skipIf(!disponible)("tâches, preuves et remontée par strates", () => 
     maintenant("2026-11-06T15:30:00+01:00");
     const t = (await tachesDuPoste(grill.posteId, "2026-11-06")).find((x) => x.titre.includes("après le midi"))!;
     expect(t.preuve).toBe("photos");
-    expect(await terminerTache(grill, t.id)).toEqual({ ok: false, erreur: expect.stringMatching(/photo/) });
+    expect(await terminerTache(grill, t.id)).toEqual({ ok: false, erreur: expect.stringMatching(/^1 photo manquante/) });
     await enregistrerPhoto(grill, "tache", t.id, PHOTO);
     await enregistrerPhoto(grill, "tache", t.id, PHOTO);
     expect(await terminerTache(grill, t.id)).toEqual({ ok: true });

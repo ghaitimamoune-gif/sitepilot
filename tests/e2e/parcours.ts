@@ -329,7 +329,9 @@ async function main() {
     await page.click("text=Nettoyage de la plaque smash — après le midi");
     await page.waitForURL(/\/taches\/\d+/);
     await page.click("text=C'est fait");
+    // Rien n'est validé : une fenêtre explique ce qui manque.
     await page.waitForSelector("text=photo manquante");
+    await page.click("text=J'ai compris");
     await page.setInputFiles('input[type="file"]', path.resolve("public/icon-512.png"));
     await page.waitForSelector("text=minimum atteint", { timeout: 20000 });
     await capture(page, "10-tache-photo");

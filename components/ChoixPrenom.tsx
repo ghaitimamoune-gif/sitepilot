@@ -1,13 +1,16 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useState, useTransition } from "react";
+import { useCallback, useState, useTransition } from "react";
 import { actionChoisirPrenom } from "@/app/actions/auth";
+import { AlerteValidation, lignesMessage, TITRE_MANQUANTS, TITRE_REFUS, type ContenuAlerte } from "@/components/ui/AlerteValidation";
 
 /** Première fois : on tape son prénom. Les fois suivantes, les prénoms déjà utilisés sur ce poste, en un appui. */
 export function ChoixPrenom({ prenoms }: { prenoms: { id: number; prenom: string }[] }) {
   const [saisie, setSaisie] = useState("");
   const [erreur, setErreur] = useState<string | null>(null);
+  const [alerte, setAlerte] = useState<ContenuAlerte | null>(null);
+  const fermer = useCallback(() => setAlerte(null), []);
   const [pending, start] = useTransition();
   const router = useRouter();
 
@@ -17,6 +20,7 @@ export function ChoixPrenom({ prenoms }: { prenoms: { id: number; prenom: string
       const r = await actionChoisirPrenom(prenom);
       if (!r.ok) {
         setErreur(r.erreur);
+        setAlerte({ titre: TITRE_REFUS, lignes: lignesMessage(r.erreur) });
         return;
       }
       router.push(r.redirection ?? "/");
@@ -38,7 +42,14 @@ export function ChoixPrenom({ prenoms }: { prenoms: { id: number; prenom: string
         className="flex gap-2"
         onSubmit={(e) => {
           e.preventDefault();
-          if (saisie.trim()) choisir(saisie);
+          if (saisie.trim().length < 2) {
+            setAlerte({
+              titre: TITRE_MANQUANTS,
+              lignes: [prenoms.length > 0 ? "Touchez votre prénom ci-dessus, ou tapez-le (2 lettres au minimum)." : "Votre prénom (2 lettres au minimum)."],
+            });
+            return;
+          }
+          choisir(saisie);
         }}
       >
         <input
@@ -51,7 +62,7 @@ export function ChoixPrenom({ prenoms }: { prenoms: { id: number; prenom: string
           maxLength={30}
           autoFocus={prenoms.length === 0}
         />
-        <button type="submit" className="btn-brand" disabled={pending || saisie.trim().length < 2}>
+        <button type="submit" className={`btn-brand ${saisie.trim().length < 2 ? "opacity-60" : ""}`} disabled={pending}>
           {pending ? "…" : "Entrer"}
         </button>
       </form>
@@ -60,6 +71,7 @@ export function ChoixPrenom({ prenoms }: { prenoms: { id: number; prenom: string
           {erreur}
         </p>
       )}
+      <AlerteValidation alerte={alerte} onFermer={fermer} />
     </div>
   );
 }

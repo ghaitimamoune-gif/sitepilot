@@ -132,7 +132,7 @@ export function Produits({ produits, articles, propositions, peutEcrire }: { pro
                           </select>
                         </label>
                         <ChampNombre className="w-24" onValeur={(v) => setNouveau((x) => ({ ...x, [p.id]: { articleId: x[p.id]?.articleId ?? 0, quantite: v } }))} placeholder="qté" />
-                        <BoutonAction className="btn-ghost btn-sm" action={() => actionNomenclature(p.id, nouveau[p.id]?.articleId ?? 0, nouveau[p.id]?.quantite ?? null)} disabled={!nouveau[p.id]?.articleId || !nouveau[p.id]?.quantite}>
+                        <BoutonAction className="btn-ghost btn-sm" action={() => actionNomenclature(p.id, nouveau[p.id]?.articleId ?? 0, nouveau[p.id]?.quantite ?? null)} manquants={[...(!nouveau[p.id]?.articleId ? ["L'article."] : []), ...(!nouveau[p.id]?.quantite ? ["La quantité par unité vendue."] : [])]}>
                           +
                         </BoutonAction>
                       </div>

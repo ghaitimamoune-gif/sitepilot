@@ -221,21 +221,27 @@ export interface PreuveManquante {
   points: number;
   photos: number;
   valeurs: number;
+  /** Ce qui manque, en clair, une ligne par élément (affiché tel quel à l'employé). */
+  details: string[];
 }
 
 export async function preuveManquante(t: Tache): Promise<PreuveManquante> {
-  const pointsManquants = t.points.filter((_, i) => !t.pointsCoches[i]).length;
+  const pointsRestants = t.points.filter((_, i) => !t.pointsCoches[i]);
   let photosManquantes = 0;
   if (t.preuve === "photos") {
     const n = (await compterPhotos("tache", [t.id])).get(t.id) ?? 0;
     photosManquantes = Math.max(0, t.photosMin - n);
   }
-  let valeursManquantes = 0;
-  if (t.preuve === "valeurs") {
-    const saisies: ValeurSaisie[] = t.valeursSaisies;
-    valeursManquantes = t.valeurs.filter((_, i) => saisies[i]?.valeur === null || saisies[i]?.valeur === undefined).length;
-  }
-  return { points: pointsManquants, photos: photosManquantes, valeurs: valeursManquantes };
+  const saisies: ValeurSaisie[] = t.valeursSaisies;
+  const valeursRestantes = t.preuve === "valeurs" ? t.valeurs.filter((_, i) => saisies[i]?.valeur === null || saisies[i]?.valeur === undefined) : [];
+  const details = [
+    ...pointsRestants.map((p) => `Point à cocher : ${p}`),
+    ...(photosManquantes > 0
+      ? [`${photosManquantes} ${photosManquantes > 1 ? "photos manquantes" : "photo manquante"} : prenez-la${photosManquantes > 1 ? "s" : ""} dans la rubrique « Photos ».`]
+      : []),
+    ...valeursRestantes.map((v) => `Valeur à saisir : ${v.label}${v.unite ? ` (${v.unite})` : ""}`),
+  ];
+  return { points: pointsRestants.length, photos: photosManquantes, valeurs: valeursRestantes.length, details };
 }
 
 /** « C'est fait » : seulement si la preuve demandée est complète. */
@@ -243,9 +249,7 @@ export async function terminerTache(acteur: Acteur, tacheId: number): Promise<{ 
   const t = await exigerTacheDuPoste(tacheId, acteur.posteId!);
   if (!STATUTS_OUVERTS.includes(t.statut)) return { ok: false, erreur: "Cette tâche n'est plus à faire." };
   const m = await preuveManquante(t);
-  if (m.points > 0) return { ok: false, erreur: `${m.points} point${m.points > 1 ? "s" : ""} à cocher.` };
-  if (m.photos > 0) return { ok: false, erreur: `${m.photos} photo${m.photos > 1 ? "s" : ""} manquante${m.photos > 1 ? "s" : ""}.` };
-  if (m.valeurs > 0) return { ok: false, erreur: `${m.valeurs} valeur${m.valeurs > 1 ? "s" : ""} à saisir.` };
+  if (m.details.length > 0) return { ok: false, erreur: m.details.join("\n") };
   await db
     .update(schema.taches)
     .set({ statut: "faite", faiteParPersonneId: acteur.personneId, faiteLe: new Date(), motifBlocage: null })

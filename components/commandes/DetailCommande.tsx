@@ -121,7 +121,7 @@ export function DetailCommande({ vue, peutEcrire, peutValider }: { vue: Commande
             Valider
           </BoutonAction>
           <input className="input" placeholder="Commentaire (obligatoire pour refuser)" value={commentaire} onChange={(e) => setCommentaire(e.target.value)} />
-          <BoutonAction className="btn-ghost w-full text-red-700" action={() => actionValider(commande.id, false, commentaire)} disabled={commentaire.trim().length < 2}>
+          <BoutonAction className="btn-ghost w-full text-red-700" action={() => actionValider(commande.id, false, commentaire)} manquants={commentaire.trim().length < 2 ? ["Un commentaire pour expliquer le refus à la responsable achats."] : []}>
             Refuser
           </BoutonAction>
         </div>

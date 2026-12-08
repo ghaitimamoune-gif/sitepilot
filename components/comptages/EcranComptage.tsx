@@ -126,7 +126,7 @@ export function EcranComptage({
           </ul>
         )}
       </div>
-      <BoutonAction className="btn-brand w-full text-lg" action={() => actionValiderComptage(comptageId)} confirmer={saisies < lignes.length ? `${lignes.length - saisies} article(s) non compté(s) seront ignorés. Valider quand même ?` : undefined} disabled={saisies === 0}>
+      <BoutonAction className="btn-brand w-full text-lg" action={() => actionValiderComptage(comptageId)} confirmer={saisies < lignes.length ? `${lignes.length - saisies} article(s) non compté(s) seront ignorés. Valider quand même ?` : undefined} manquants={saisies === 0 ? ["Au moins une quantité comptée : tapez le chiffre de chaque article (0 s'il n'y en a plus) et attendez « Enregistré » à côté."] : []}>
         Valider le comptage ({saisies}/{lignes.length})
       </BoutonAction>
     </div>

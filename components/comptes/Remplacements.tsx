@@ -3,7 +3,9 @@
 import { useRouter } from "next/navigation";
 import { useActionState, useEffect, useState } from "react";
 import { actionArreterRemplacement, actionCreerRemplacement } from "@/app/actions/comptes";
+import { AlerteValidation } from "@/components/ui/AlerteValidation";
 import { BoutonAction } from "@/components/ui/BoutonAction";
+import { useVerificationFormulaire } from "@/components/ui/Formulaire";
 import { Badge, Carte, Champ } from "@/components/ui/primitives";
 import { LIBELLE_ROLE, type Role } from "@/lib/auth/droits";
 
@@ -53,14 +55,16 @@ export function Remplacements({
   const [codeMasque, setCodeMasque] = useState(false);
   const [copie, setCopie] = useState(false);
   const router = useRouter();
+  const verification = useVerificationFormulaire();
+  const { refus } = verification;
 
   useEffect(() => {
     if (etat?.ok) {
       setCodeMasque(false);
       setFormulaire((n) => n + 1);
       router.refresh();
-    }
-  }, [etat, router]);
+    } else if (etat && !etat.ok) refus(etat.erreur);
+  }, [etat, router, refus]);
 
   const message = etat?.ok
     ? `Bonjour ${etat.prenom}, pour ton remplacement au poste ${etat.poste} du ${dateFr(etat.debut)} au ${dateFr(etat.fin)} : sur le téléphone du poste, ouvre Easy Burger Ops et tape le code ${etat.pin}, puis touche ton prénom. Ce code est personnel, ne le partage pas.`
@@ -135,7 +139,13 @@ export function Remplacements({
       )}
 
       {peutCreer && postes.length > 0 ? (
-        <form key={formulaire} action={soumettre} className="flex flex-col gap-3">
+        <form
+          key={formulaire}
+          action={soumettre}
+          noValidate
+          onSubmit={verification.verifier}
+          className={`flex flex-col gap-3 ${verification.essaye ? "formulaire-essaye" : ""}`}
+        >
           <Champ label="Poste remplacé">
             <select name="posteId" className="input" required defaultValue="">
               <option value="" disabled>
@@ -170,6 +180,7 @@ export function Remplacements({
           <button type="submit" className={`btn-brand w-full ${pending ? "pulse" : ""}`} disabled={pending}>
             {pending ? "…" : "Créer le remplacement et le code"}
           </button>
+          <AlerteValidation alerte={verification.alerte} onFermer={verification.fermer} />
         </form>
       ) : (
         !peutCreer && <p className="text-xs text-muted">Un remplaçant ne peut pas organiser d&apos;autre remplacement.</p>
