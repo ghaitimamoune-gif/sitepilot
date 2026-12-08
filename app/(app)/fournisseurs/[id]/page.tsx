@@ -32,6 +32,7 @@ export default async function PageFournisseur({ params }: { params: Promise<{ id
           uniteCommande: l.af.uniteCommande,
           qteParUniteCommande: Number(l.af.qteParUniteCommande),
           reference: l.af.reference,
+          designation: l.af.designation,
           actif: l.af.actif,
           dernierPrix: l.dernierPrix,
         }))}

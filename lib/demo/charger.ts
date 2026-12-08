@@ -5,7 +5,7 @@
  * attendue, une commande à valider, une rupture, un écart de stock, une perte, les tâches du jour).
  * Utilisé par `npm run demo` et par le point d'accès protégé /api/demo (mode test en ligne).
  */
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq, ne, sql } from "drizzle-orm";
 import { db, schema } from "@/lib/db";
 import { chargerDonneesInitiales } from "@/lib/donnees-initiales/charger";
 import { normaliserPrenom } from "@/lib/auth/prenom";
@@ -13,6 +13,7 @@ import * as D from "@/lib/dates";
 import { chargerCalendrier } from "@/lib/services/calendrier";
 import { chargerMoteur } from "@/lib/services/moteur";
 import { enregistrerPrix } from "@/lib/services/catalogue";
+import { dernierCatalogueFournisseurs, importerCatalogueFournisseurs } from "@/lib/services/catalogue-fournisseurs";
 import { ouvrirComptage, saisirLigneComptage, validerComptage } from "@/lib/services/comptages";
 import { ajouterLigneManuelle, confirmerEnvoi, genererBrouillons, preparerCommande } from "@/lib/services/commandes";
 import { signalerRupture } from "@/lib/services/ruptures";
@@ -27,13 +28,16 @@ export interface ResultatDemo {
   postes: { nom: string; pin: string }[];
 }
 
-/** Tables gardées par un rechargement : téléphones enrôlés et remarques envoyées par 💬. */
-const TABLES_CONSERVEES = new Set(["appareils", "retours"]);
+/**
+ * Tables gardées par un rechargement : téléphones enrôlés, remarques envoyées par 💬 et
+ * catalogue fournisseurs importé des factures (réappliqué à chaque chargement).
+ */
+const TABLES_CONSERVEES = new Set(["appareils", "retours", "catalogues_fournisseurs"]);
 
 /**
  * Vide les tables de l'application (le schéma et l'historique des migrations sont conservés).
- * Les téléphones enrôlés et les remarques de recette sont gardés (aucune clé étrangère vers
- * les autres tables) : on recharge la démonstration sans réenrôler les téléphones.
+ * Les tables conservées n'ont aucune clé étrangère vers les autres : on recharge la
+ * démonstration sans réenrôler les téléphones ni réimporter le catalogue fournisseurs.
  */
 export async function viderBase(): Promise<number> {
   const toutes = (await db.execute(sql`select tablename from pg_tables where schemaname = 'public'`)) as unknown as { tablename: string }[];
@@ -83,13 +87,20 @@ export async function chargerDemo(log: (message: string) => void = () => undefin
   const cal = await chargerCalendrier();
   const veille = cal.jourOuvertPrecedent(J);
 
-  log("Fournisseurs…");
-  const maj = async (nom: string, v: Partial<typeof schema.fournisseurs.$inferInsert>) => db.update(schema.fournisseurs).set(v).where(eq(schema.fournisseurs.nom, nom));
-  await maj("Boucherie (viande)", { statut: "actif", contact: "Si Ahmed", joursLivraison: [1, 2, 3, 4, 5, 6], heureLimite: "17:00" });
-  await maj("Primeur (fruits et légumes)", { statut: "actif", contact: "Hassan", heureLimite: "18:00" });
-  await maj("Grossiste épicerie et surgelés", { statut: "actif", contact: "Rachid", joursLivraison: [2, 5], heureLimite: "16:00" });
+  // Catalogue réel des factures s'il a été importé : il remplace les fournisseurs d'exemple.
+  const catalogue = await dernierCatalogueFournisseurs();
+  if (catalogue) {
+    log("Catalogue fournisseurs des factures…");
+    const bilan = await importerCatalogueFournisseurs(owner, catalogue, { log, conserver: false });
+    log(`  ${bilan.fournisseursCrees.length + bilan.fournisseursMisAJour.length} fournisseurs, ${bilan.liens} articles liés, ${bilan.prixAjoutes} prix ; fiches d'exemple archivées : ${bilan.archives.length}`);
+  } else {
+    log("Fournisseurs d'exemple…");
+    const maj = async (nom: string, v: Partial<typeof schema.fournisseurs.$inferInsert>) => db.update(schema.fournisseurs).set(v).where(eq(schema.fournisseurs.nom, nom));
+    await maj("Boucherie (viande)", { statut: "actif", contact: "Si Ahmed", joursLivraison: [1, 2, 3, 4, 5, 6], heureLimite: "17:00" });
+    await maj("Primeur (fruits et légumes)", { statut: "actif", contact: "Hassan", heureLimite: "18:00" });
+    await maj("Grossiste épicerie et surgelés", { statut: "actif", contact: "Rachid", joursLivraison: [2, 5], heureLimite: "16:00" });
+  }
 
-  log("Prix d'achat…");
   const prix = async (nomArticle: string, nomFournisseur: string, montant: number, date: string) => {
     const a = await article(nomArticle);
     const f = await fournisseur(nomFournisseur);
@@ -98,10 +109,9 @@ export async function chargerDemo(log: (message: string) => void = () => undefin
     await enregistrerPrix(owner, { articleFournisseurId: af.id, montant, tvaPct: 0, estTtc: false, date });
   };
   const ilYa = (n: number) => D.ajouterJours(J, -n);
+  // Prix d'exemple, seulement sans catalogue réel : les vrais prix viennent des factures.
   const B = "Boucherie (viande)", P = "Primeur (fruits et légumes)", G = "Grossiste épicerie et surgelés", E = "Emballages et stickers";
-  await prix("Viande hachée fraîche (80/20)", B, 80, ilYa(12));
-  await prix("Viande hachée fraîche (80/20)", B, 85, ilYa(1)); // hausse de 6 % : alerte
-  const tarifs: [string, string, number][] = [
+  const tarifs: [string, string, number][] = catalogue ? [] : [
     ["Salade iceberg", P, 14], ["Tomates", P, 9], ["Pommes de terre", P, 112], ["Oignons", P, 6], ["Citrons", P, 12],
     ["Cheddar en tranches", G, 110], ["Cheddar râpé", G, 110], ["Mix soft serve", G, 28], ["Frites de patates douces surgelées", G, 280],
     ["Chicken tenders surgelés", G, 310], ["Mayonnaise", G, 135], ["Ketchup Heinz", G, 160], ["Moutarde américaine", G, 38],
@@ -110,7 +120,12 @@ export async function chargerDemo(log: (message: string) => void = () => undefin
     ["Sucre blanc", G, 400], ["Sucre roux", G, 22], ["Farine", G, 330], ["Chocolat noir", G, 95], ["Œufs", G, 42], ["Miel", G, 80],
     ["Sauce BBQ", G, 60], ["Boîte burger", E, 450], ["Barquette frites", E, 300], ["Sac papier", E, 120], ["Gobelet 33 cl", E, 380],
   ];
-  for (const [a, f, m] of tarifs) await prix(a, f, m, ilYa(10));
+  if (!catalogue) {
+    log("Prix d'achat d'exemple…");
+    await prix("Viande hachée fraîche (80/20)", B, 80, ilYa(12));
+    await prix("Viande hachée fraîche (80/20)", B, 85, ilYa(1)); // hausse de 6 % : alerte
+    for (const [a, f, m] of tarifs) await prix(a, f, m, ilYa(10));
+  }
 
   log("Historique du chiffre d'affaires (4 semaines)…");
   for (let i = 28; i >= 1; i--) {
@@ -193,12 +208,30 @@ export async function chargerDemo(log: (message: string) => void = () => undefin
   await validerComptage(cuisine, c.id);
 
   log("Commandes…");
-  // Livraison attendue aujourd'hui chez le primeur (commande envoyée hier).
-  const primeur = await fournisseur(P);
+  // Fournisseur qui livre réellement l'article (catalogue des factures, à défaut fiche d'exemple).
+  const fournisseurDe = async (nomArticle: string) => {
+    const [l] = await db
+      .select({ id: schema.fournisseurs.id })
+      .from(schema.articleFournisseurs)
+      .innerJoin(schema.fournisseurs, eq(schema.fournisseurs.id, schema.articleFournisseurs.fournisseurId))
+      .where(and(eq(schema.articleFournisseurs.articleId, (await article(nomArticle)).id), eq(schema.articleFournisseurs.actif, true), ne(schema.fournisseurs.statut, "archive")))
+      .orderBy(schema.fournisseurs.nom)
+      .limit(1);
+    return l ?? (await fournisseur(nomArticle === "Boîte burger" ? E : P));
+  };
+  const livre = async (fournisseurId: number, nomArticle: string) =>
+    (
+      await db
+        .select({ id: schema.articleFournisseurs.id })
+        .from(schema.articleFournisseurs)
+        .where(and(eq(schema.articleFournisseurs.fournisseurId, fournisseurId), eq(schema.articleFournisseurs.articleId, (await article(nomArticle)).id), eq(schema.articleFournisseurs.actif, true)))
+    ).length > 0;
+  // Livraison attendue aujourd'hui chez le fournisseur de fruits et légumes (commande envoyée hier).
+  const primeur = await fournisseurDe("Tomates");
   const cmd = await ajouterLigneManuelle(achats, primeur.id, (await article("Tomates")).id, 8);
-  await ajouterLigneManuelle(achats, primeur.id, (await article("Salade iceberg")).id, 3);
-  await ajouterLigneManuelle(achats, primeur.id, (await article("Pommes de terre")).id, 2);
-  await ajouterLigneManuelle(achats, primeur.id, (await article("Citrons")).id, 2);
+  for (const [nom, q] of [["Salade iceberg", 3], ["Pommes de terre", 2], ["Citrons", 2]] as const) {
+    if (await livre(primeur.id, nom)) await ajouterLigneManuelle(achats, primeur.id, (await article(nom)).id, q);
+  }
   await db.update(schema.commandes).set({ dateLivraison: J }).where(eq(schema.commandes.id, cmd));
   await preparerCommande(achats, cmd);
   await confirmerEnvoi(achats, cmd, "Commande de démonstration");
@@ -206,9 +239,9 @@ export async function chargerDemo(log: (message: string) => void = () => undefin
   // Brouillons du jour calculés par le moteur (viande, épicerie…).
   await genererBrouillons(achats);
   // Une commande d'emballages soumise à la validation des propriétaires.
-  const emb = await fournisseur(E);
+  const emb = await fournisseurDe("Boîte burger");
   const cmdEmb = await ajouterLigneManuelle(achats, emb.id, (await article("Boîte burger")).id, 4);
-  await ajouterLigneManuelle(achats, emb.id, (await article("Barquette frites")).id, 3);
+  if (await livre(emb.id, "Barquette frites")) await ajouterLigneManuelle(achats, emb.id, (await article("Barquette frites")).id, 3);
   await preparerCommande(achats, cmdEmb);
 
   log("Rupture, perte, prévisionnel, tâches…");

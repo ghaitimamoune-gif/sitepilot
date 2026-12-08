@@ -16,24 +16,32 @@ import { Formulaire } from "@/components/ui/Formulaire";
 import { Photos, type PhotoVue } from "@/components/ui/Photos";
 import { SaisieLigne } from "@/components/ui/SaisieLigne";
 import { Badge, Champ, Message, type Teinte } from "@/components/ui/primitives";
-import { fmtDH, fmtNombre } from "@/lib/format";
+import { fmtDH, fmtNombre, uniteAccordee } from "@/lib/format";
 import type { ReceptionVue } from "@/lib/services/receptions";
 
 /** « 50 tranches », « 1 tranche » : unités de comptage en toutes lettres (kg, L restent tels quels). */
-function pluriel(unite: string, n: number): string {
-  if (Math.abs(n) < 2 || /^(kg|g|l|cl|ml)$/i.test(unite) || /[sx]$/.test(unite) || unite.includes(" ")) return unite;
-  return `${unite}s`;
-}
-
 const TEINTE_ETAT: Record<string, Teinte> = { conforme: "vert", ecart: "orange", non_livre: "rouge", en_plus: "bleu" };
 const LIBELLE_ETAT: Record<string, string> = { conforme: "Conforme", ecart: "Écart", non_livre: "Non livré", en_plus: "En plus" };
 
 type LigneVue = ReceptionVue["lignes"][number];
 
-/** Quantité affichée dans l'unité du BL (kg pour le cheddar), avec l'équivalent en unités de comptage. */
+/** Quantité affichée dans l'unité du BL (seau, pack, kg pour le cheddar), avec l'équivalent en unités de comptage. */
 function quantiteBL(l: LigneVue, q: number): string {
   if (l.facteur === 1) return `${fmtNombre(q, 2)} ${l.unite}`;
-  return `${fmtNombre(q / l.facteur, 3)} ${l.uniteSaisie} (${fmtNombre(q, 0)} ${pluriel(l.unite, q)})`;
+  return `${fmtNombre(q / l.facteur, 3)} ${l.uniteSaisie} (${fmtNombre(q, 2)} ${uniteAccordee(l.unite, q)})`;
+}
+
+/** « 1 seau de 3,6 L = 3,4 kg », ou « 1 bidon = 20 L » quand l'unité du BL est plus petite. */
+function equivalence(l: LigneVue): string {
+  if (l.facteur === 1) return "";
+  if (l.facteur >= 1) return ` (1 ${l.uniteSaisie} = ${fmtNombre(l.facteur, 2)} ${uniteAccordee(l.unite, l.facteur)})`;
+  const inverse = 1 / l.facteur;
+  return ` (1 ${l.unite} = ${fmtNombre(inverse, 2)} ${uniteAccordee(l.uniteSaisie, inverse)})`;
+}
+
+/** Décimales permises pour une unité de poids ou de volume, ou un article qui ne se compte pas à la pièce. */
+function saisieDecimale(l: LigneVue): boolean {
+  return /^(kg|g|l|cl|ml)$/i.test(l.uniteSaisie.trim()) || (l.facteur === 1 && !l.estPiece);
 }
 
 /** Écart du prix du BL à la matrice, en part (0,06 = +6 %), ou null sans référence. */
@@ -104,7 +112,7 @@ export function EcranReception({ vue, photos, catalogue, peutEcrire }: { vue: Re
                 <span className="font-medium">{l.nom}</span>
                 <span className="block text-xs text-muted">
                   {l.qteCommandee !== null ? `commandé ${quantiteBL(l, l.qteCommandee)}` : "hors commande"}
-                  {l.facteur !== 1 ? ` · ${fmtNombre(l.qteRecue, 0)} ${pluriel(l.unite, l.qteRecue)}` : ""}
+                  {l.facteur !== 1 ? ` · ${fmtNombre(l.qteRecue, 2)} ${uniteAccordee(l.unite, l.qteRecue)}` : ""}
                   {l.qteRefusee > 0 ? ` · refusé ${quantiteBL(l, l.qteRefusee)} (${l.motifRefus ?? ""})` : ""}
                   {l.prixHt !== null ? ` · ${fmtDH(l.prixHt * l.facteur, 2)} HT/${l.uniteSaisie}` : ""}
                 </span>
@@ -188,7 +196,7 @@ export function EcranReception({ vue, photos, catalogue, peutEcrire }: { vue: Re
                     <p className="font-medium leading-snug">{l.nom}</p>
                     <p className="text-xs text-muted">
                       en {l.uniteSaisie}
-                      {l.facteur !== 1 ? ` (1 ${l.uniteSaisie} = ${fmtNombre(l.facteur, 0)} ${pluriel(l.unite, l.facteur)})` : ""}
+                      {equivalence(l)}
                       {l.qteRefusee > 0 ? ` · ${quantiteBL(l, l.qteRefusee)} refusés` : ""}
                       {l.prixHt !== null ? ` · ${fmtDH(l.prixHt * l.facteur, 2)} HT/${l.uniteSaisie}` : ""}
                     </p>
@@ -202,7 +210,7 @@ export function EcranReception({ vue, photos, catalogue, peutEcrire }: { vue: Re
                     className="w-32"
                     placeholder="0"
                     unite={l.uniteSaisie}
-                    decimales={l.facteur !== 1 || !l.estPiece}
+                    decimales={saisieDecimale(l)}
                   />
                 </div>
                 <div className="mt-1 flex gap-3 text-xs">

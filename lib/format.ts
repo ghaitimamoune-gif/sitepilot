@@ -70,3 +70,22 @@ export function num(v: string | number | null | undefined, defaut = 0): number {
 export function pluriel(n: number, singulier: string, plurielForme?: string): string {
   return n > 1 ? (plurielForme ?? `${singulier}s`) : singulier;
 }
+
+/** Unité accordée au nombre : « 2 seaux », « 18 unités », « 3 paquets de 50 » ; kg, g, L… invariables. */
+export function uniteAccordee(unite: string, n: number): string {
+  const [premier, ...reste] = unite.trim().split(/\s+/);
+  if (!premier || Math.abs(n) < 2 || /^(kg|g|l|cl|ml|mm|cm)$/i.test(premier) || /[sxz]$/i.test(premier) || /\d/.test(premier)) return unite;
+  return [/(eau|au)$/i.test(premier) ? `${premier}x` : `${premier}s`, ...reste].join(" ");
+}
+
+/**
+ * Conditionnement d'achat rapporté à l'unité de comptage : « seau de 3,6 L = 3,4 kg »,
+ * « L (1 bidon = 20 L) » ; l'unité seule quand elle est celle du comptage.
+ */
+export function conversionCommande(uniteCommande: string, qteParUniteCommande: number, uniteComptage: string): string {
+  const q = Number(qteParUniteCommande) || 1;
+  if (q === 1 && uniteCommande.trim() === uniteComptage.trim()) return uniteCommande;
+  if (q >= 1) return `${uniteCommande} = ${fmtNombre(q, 3)} ${uniteAccordee(uniteComptage, q)}`;
+  const inverse = 1 / q;
+  return `${uniteCommande} (1 ${uniteComptage} = ${fmtNombre(inverse, 2)} ${uniteAccordee(uniteCommande, inverse)})`;
+}

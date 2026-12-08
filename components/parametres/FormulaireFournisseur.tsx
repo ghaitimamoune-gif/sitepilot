@@ -5,7 +5,7 @@ import { actionFournisseur, actionLierArticle, actionPrix } from "@/app/actions/
 import { ChampNombre } from "@/components/ui/ChampNombre";
 import { Formulaire } from "@/components/ui/Formulaire";
 import { Badge, Carte, Champ } from "@/components/ui/primitives";
-import { fmtDH } from "@/lib/format";
+import { conversionCommande, fmtDH } from "@/lib/format";
 
 const JOURS = ["Dim", "Lun", "Mar", "Mer", "Jeu", "Ven", "Sam"];
 
@@ -32,6 +32,8 @@ export interface LienVue {
   uniteCommande: string;
   qteParUniteCommande: number;
   reference: string | null;
+  /** Libellé du produit sur les factures de ce fournisseur. */
+  designation: string | null;
   actif: boolean;
   dernierPrix: { prixHt: number; tvaPct: number; date: string } | null;
 }
@@ -87,7 +89,8 @@ export function FormulaireFournisseur({ fournisseur, liens, catalogue, peutEcrir
                   <span className={l.actif ? "" : "text-muted line-through"}>
                     <span className="font-medium">{l.nom}</span>
                     <span className="block text-xs text-muted">
-                      {l.uniteCommande} = {l.qteParUniteCommande} {l.unite}
+                      {l.designation ? `« ${l.designation} » · ` : ""}
+                      {conversionCommande(l.uniteCommande, l.qteParUniteCommande, l.unite)}
                       {l.reference ? ` · réf. ${l.reference}` : ""}
                       {l.dernierPrix ? ` · ${fmtDH(l.dernierPrix.prixHt, 2)} HT (${l.dernierPrix.date})` : " · prix inconnu"}
                     </span>

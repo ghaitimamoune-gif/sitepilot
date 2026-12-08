@@ -16,7 +16,7 @@ import { BoutonAction } from "@/components/ui/BoutonAction";
 import { LienWhatsApp } from "@/components/ui/LienWhatsApp";
 import { SaisieLigne } from "@/components/ui/SaisieLigne";
 import { Badge, Message } from "@/components/ui/primitives";
-import { fmtDH, fmtNombre } from "@/lib/format";
+import { conversionCommande, fmtDH, fmtNombre } from "@/lib/format";
 import type { CommandeVue } from "@/lib/services/commandes";
 
 const LIBELLE_ORIGINE: Record<string, string> = { moteur: "besoin calculé", comptage: "comptage", rupture: "rupture", reception: "réception", manuel: "manuel" };
@@ -52,7 +52,7 @@ export function DetailCommande({ vue, peutEcrire, peutValider }: { vue: Commande
                   </p>
                   <p className="text-xs text-muted">
                     {LIBELLE_ORIGINE[l.origine]}
-                    {l.detail ? ` · ${l.detail}` : ""} · {l.qteParUniteCommande !== 1 ? `${l.uniteCommande} de ${fmtNombre(l.qteParUniteCommande, 2)} ${l.unite}` : l.uniteCommande}
+                    {l.detail ? ` · ${l.detail}` : ""} · {conversionCommande(l.uniteCommande, l.qteParUniteCommande, l.unite)}
                     {l.prixEstime !== null ? ` · ${fmtDH(l.prixEstime, 2)} HT` : " · prix inconnu"}
                     {commande.statut !== "brouillon" && l.qteRecue > 0 ? ` · reçu ${fmtNombre(l.qteRecue, 2)} ${l.unite}` : ""}
                   </p>

@@ -10,6 +10,28 @@ export default async function PageFournisseurs() {
   const s = await exigerDroit("fournisseurs:creer");
   const fournisseurs = await listerFournisseurs(true);
   const peutCompleter = aLeDroit(s.poste.role, "fournisseurs:completer");
+  // Les fiches archivées (anciens fournisseurs, fiches d'exemple remplacées) restent consultables, à part.
+  const actifs = fournisseurs.filter((f) => f.statut !== "archive");
+  const archives = fournisseurs.filter((f) => f.statut === "archive");
+  const ligne = (f: (typeof fournisseurs)[number]) => (
+    <Ligne
+      key={f.id}
+      href={`/fournisseurs/${f.id}`}
+      gauche={
+        <>
+          <span className={`font-medium ${f.statut === "archive" ? "text-muted line-through" : ""}`}>
+            {f.nom} {f.statut === "a_verifier" && <Badge teinte="orange">à vérifier</Badge>} {f.validationRequise && <Badge teinte="bleu">validation</Badge>} {f.achatDirect && <Badge teinte="neutre">achat direct</Badge>}
+          </span>
+          <span className="block text-xs text-muted">
+            {f.joursLivraison.length === 0 ? "tout jour ouvert" : f.joursLivraison.map((j) => JOURS[j]).join(" ")}
+            {f.heureLimite ? ` · avant ${f.heureLimite}` : ""}
+            {f.whatsapp ? ` · ${f.whatsapp}` : " · sans WhatsApp"}
+          </span>
+        </>
+      }
+      droite={<span className="text-muted">›</span>}
+    />
+  );
   return (
     <>
       <EnTete
@@ -22,27 +44,13 @@ export default async function PageFournisseurs() {
           </div>
         }
       />
-      <Carte className="divide-rows p-0 px-3">
-        {fournisseurs.map((f) => (
-          <Ligne
-            key={f.id}
-            href={`/fournisseurs/${f.id}`}
-            gauche={
-              <>
-                <span className={`font-medium ${f.statut === "archive" ? "text-muted line-through" : ""}`}>
-                  {f.nom} {f.statut === "a_verifier" && <Badge teinte="orange">à vérifier</Badge>} {f.validationRequise && <Badge teinte="bleu">validation</Badge>} {f.achatDirect && <Badge teinte="neutre">achat direct</Badge>}
-                </span>
-                <span className="block text-xs text-muted">
-                  {f.joursLivraison.length === 0 ? "tout jour ouvert" : f.joursLivraison.map((j) => JOURS[j]).join(" ")}
-                  {f.heureLimite ? ` · avant ${f.heureLimite}` : ""}
-                  {f.whatsapp ? ` · ${f.whatsapp}` : " · sans WhatsApp"}
-                </span>
-              </>
-            }
-            droite={<span className="text-muted">›</span>}
-          />
-        ))}
-      </Carte>
+      <Carte className="divide-rows p-0 px-3">{actifs.map(ligne)}</Carte>
+      {archives.length > 0 && (
+        <details className="mt-4">
+          <summary className="cursor-pointer px-1 text-sm text-muted">Fournisseurs archivés ({archives.length})</summary>
+          <Carte className="divide-rows mt-2 p-0 px-3">{archives.map(ligne)}</Carte>
+        </details>
+      )}
     </>
   );
 }

@@ -510,6 +510,8 @@ export interface CommandeVue {
     id: number;
     articleId: number;
     nom: string;
+    /** Désignation du produit chez ce fournisseur (celle de ses factures), si elle est connue. */
+    designation: string | null;
     unite: string;
     uniteCommande: string;
     qteParUniteCommande: number;
@@ -565,6 +567,7 @@ export async function commandeVue(commandeId: number): Promise<CommandeVue | nul
       id: l.id,
       articleId: l.articleId,
       nom: a?.nom ?? `Article ${l.articleId}`,
+      designation: af?.designation ?? null,
       unite: a?.uniteComptage ?? "",
       uniteCommande: af?.uniteCommande ?? a?.uniteComptage ?? "",
       qteParUniteCommande: Number(af?.qteParUniteCommande ?? 1) || 1,
@@ -703,7 +706,8 @@ export async function messageWhatsApp(commandeId: number, prenom: string): Promi
   const modele = p.modele_message_commande ?? "";
   const lignes = vue.lignes
     .filter((l) => l.qteCommandee > 0)
-    .map((l) => `- ${fmtQuantite(l.qteCommandee, Number.isInteger(l.qteCommandee))} ${l.uniteCommande} - ${l.nom}`)
+    // Le fournisseur lit ses propres désignations (celles de ses factures) quand on les connaît.
+    .map((l) => `- ${fmtQuantite(l.qteCommandee, Number.isInteger(l.qteCommandee))} ${l.uniteCommande} - ${l.designation ?? l.nom}`)
     .join("\n");
   const date = vue.commande.dateLivraison;
   const texte = modele

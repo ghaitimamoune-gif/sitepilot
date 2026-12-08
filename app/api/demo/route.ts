@@ -6,6 +6,7 @@ import { decalageHorlogeJours } from "@/lib/horloge";
 import { chargerDemo, nombrePostes, viderBase } from "@/lib/demo/charger";
 import { decompresserSiGzip } from "@/lib/import/classeur";
 import { importerRapportDetaille } from "@/lib/services/imports";
+import { importerCatalogueFournisseurs } from "@/lib/services/catalogue-fournisseurs";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -20,13 +21,18 @@ export const maxDuration = 300;
  *   POST /api/demo?action=liberer    termine les sessions bloquées depuis plus d'une minute
  *   POST /api/demo?action=charger    vide la base puis charge les données de démonstration (à la
  *                                    date du serveur, horloge de test comprise) ; les téléphones
- *                                    enrôlés, le code d'enrôlement et les remarques sont gardés
+ *                                    enrôlés, le code d'enrôlement, les remarques et le catalogue
+ *                                    fournisseurs importé sont gardés
  *   POST /api/demo?action=retours    remarques envoyées par 💬 depuis l'application
  *   POST /api/demo?action=activite   dernières actions enregistrées au journal
  *   POST /api/demo?action=importer&nom=<fichier>&total=<CA TTC>
  *                                    importe un export détaillé de la caisse (corps de la requête :
  *                                    le fichier .xlsx ou .csv, compressé gzip ou non), comme l'écran
  *                                    Import des ventes ; le total est obligatoire pour un CSV
+ *   POST /api/demo?action=fournisseurs
+ *                                    importe le catalogue fournisseurs relevé sur les factures
+ *                                    (corps : JSON, compressé gzip ou non) ; il est conservé et
+ *                                    réappliqué à chaque rechargement de la démonstration
  */
 export async function POST(req: Request) {
   if (process.env.MODE_DEMO !== "1") return new Response("Introuvable", { status: 404 });
@@ -35,7 +41,7 @@ export async function POST(req: Request) {
   if (!secret || !secretsEgaux(fourni, `Bearer ${secret}`)) return new Response("Non autorisé", { status: 401 });
   const url = new URL(req.url);
   const action = url.searchParams.get("action") ?? "etat";
-  const corps = action === "importer" ? Buffer.from(await req.arrayBuffer()) : null;
+  const corps = action === "importer" || action === "fournisseurs" ? Buffer.from(await req.arrayBuffer()) : null;
 
   const encodeur = new TextEncoder();
   const flux = new ReadableStream<Uint8Array>({
@@ -56,11 +62,12 @@ export async function POST(req: Request) {
         else if (action === "retours") await retours(log);
         else if (action === "activite") await activite(log);
         else if (action === "importer") await importer(log, corps ?? Buffer.alloc(0), url.searchParams.get("nom") ?? "import.xlsx", url.searchParams.get("total"));
+        else if (action === "fournisseurs") await fournisseurs(log, corps ?? Buffer.alloc(0));
         else if (action === "charger") {
           await liberer(log);
           // Même code d'enrôlement qu'avant : les téléphones déjà enrôlés le restent, les autres aussi.
           const ancienCode = (await nombrePostes()) ? await codeEnrolement() : null;
-          log(`Tables vidées : ${await viderBase()} (téléphones enrôlés et remarques conservés)`);
+          log(`Tables vidées : ${await viderBase()} (téléphones enrôlés, remarques et catalogue fournisseurs conservés)`);
           const r = await chargerDemo(log);
           if (ancienCode) {
             await db.update(schema.parametres).set({ valeur: ancienCode }).where(eq(schema.parametres.cle, "code_enrolement"));
@@ -178,4 +185,22 @@ async function importer(log: (m: string) => void, corps: Buffer, nom: string, to
   const parDate = new Map(tickets.map((t) => [t.date, t.tickets]));
   for (const j of r.jours) log(`  ${j.date} : ${j.total.toFixed(0)} DH, ${parDate.get(j.date) ?? "?"} tickets`);
   log(r.inconnus.length === 0 ? "Aucun libellé inconnu." : `Libellés inconnus : ${r.inconnus.map((i) => `${i.libelle} (${i.quantite})`).join(", ")}`);
+}
+
+async function fournisseurs(log: (m: string) => void, corps: Buffer) {
+  const contenu = decompresserSiGzip(corps);
+  if (contenu.length === 0) throw new Error("Catalogue vide.");
+  let json: unknown;
+  try {
+    json = JSON.parse(contenu.toString("utf8"));
+  } catch {
+    throw new Error("Le catalogue doit être un fichier JSON.");
+  }
+  const [proprietaire] = await db.select({ id: schema.postes.id }).from(schema.postes).where(eq(schema.postes.role, "proprietaire")).orderBy(schema.postes.id).limit(1);
+  log("Import du catalogue fournisseurs…");
+  const b = await importerCatalogueFournisseurs({ posteId: proprietaire?.id ?? null, personneId: null }, json, { log, auteur: "Version de test (/api/demo)" });
+  log(`Fournisseurs créés : ${b.fournisseursCrees.length}, mis à jour : ${b.fournisseursMisAJour.length}`);
+  log(`Articles liés : ${b.liens} ; prix ajoutés : ${b.prixAjoutes} (déjà connus : ${b.prixDejaConnus})`);
+  log(`Fiches d'exemple archivées : ${b.archives.join(", ") || "aucune"}`);
+  log(`Articles sans fournisseur (${b.articlesSansFournisseur.length}) : ${b.articlesSansFournisseur.join(", ") || "aucun"}`);
 }

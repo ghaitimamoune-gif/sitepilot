@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, inArray, isNull, lt, or } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNull, lt, ne, or } from "drizzle-orm";
 import { db, schema, type Tx } from "@/lib/db";
 import { journeeExploitation, type ISODate } from "@/lib/dates";
 import { creerAlerte } from "./alertes";
@@ -28,14 +28,33 @@ export const LIBELLE_DECISION: Record<DecisionReception, string> = {
 };
 
 /**
- * Unité de saisie à la réception. Un article compté à la pièce mais acheté au poids (le cheddar
- * en tranches de 20 g) se réceptionne au poids, comme sur le bon de livraison : 1 kg = 50 tranches.
+ * Unité de saisie à la réception : celle du bon de livraison. Si le fournisseur livre l'article
+ * dans une unité de commande (seau de 3,6 L, pack de 18, sachet de 1,5 kg, litre d'huile…), on
+ * saisit dans cette unité, au prix du BL. Sinon, un article compté à la pièce mais acheté au poids
+ * (le cheddar en tranches de 20 g) se réceptionne au poids : 1 kg = 50 tranches.
  * `facteur` = unités de comptage par unité de réception.
  */
-export function uniteReception(a: { uniteComptage: string; estPiece: boolean; poidsUnitaire?: number | null; unitePoids?: string | null } | undefined): { unite: string; facteur: number } {
+export function uniteReception(
+  a: { uniteComptage: string; estPiece: boolean; poidsUnitaire?: number | null; unitePoids?: string | null } | undefined,
+  lien?: { uniteCommande: string; qteParUniteCommande: string | number } | null,
+): { unite: string; facteur: number } {
   if (!a) return { unite: "", facteur: 1 };
+  if (lien) {
+    const unite = lien.uniteCommande.trim();
+    const facteur = Number(lien.qteParUniteCommande) || 1;
+    if (unite && !(facteur === 1 && unite === a.uniteComptage)) return { unite, facteur };
+  }
   if (a.estPiece && a.poidsUnitaire && a.poidsUnitaire > 0 && a.unitePoids) return { unite: a.unitePoids, facteur: 1 / a.poidsUnitaire };
   return { unite: a.uniteComptage, facteur: 1 };
+}
+
+/** Liens actifs article-fournisseur d'un fournisseur, par article (unité du BL à la réception). */
+async function liensDuFournisseur(fournisseurId: number, ex: Tx | typeof db = db) {
+  const rows = await ex
+    .select()
+    .from(schema.articleFournisseurs)
+    .where(and(eq(schema.articleFournisseurs.fournisseurId, fournisseurId), eq(schema.articleFournisseurs.actif, true)));
+  return new Map(rows.map((af) => [af.articleId, af]));
 }
 
 export interface PrixReference {
@@ -66,7 +85,13 @@ export async function prixReferences(fournisseurId: number, articleIds: number[]
     .from(schema.prix)
     .innerJoin(schema.articleFournisseurs, eq(schema.articleFournisseurs.id, schema.prix.articleFournisseurId))
     .innerJoin(schema.fournisseurs, eq(schema.fournisseurs.id, schema.articleFournisseurs.fournisseurId))
-    .where(inArray(schema.articleFournisseurs.articleId, articleIds))
+    .where(
+      and(
+        inArray(schema.articleFournisseurs.articleId, articleIds),
+        // Les autres fournisseurs ne comptent que s'ils livrent encore l'article (fiches d'exemple archivées exclues).
+        or(eq(schema.articleFournisseurs.fournisseurId, fournisseurId), and(eq(schema.articleFournisseurs.actif, true), ne(schema.fournisseurs.statut, "archive"))),
+      ),
+    )
     .orderBy(desc(schema.prix.date), desc(schema.prix.id));
   const vus = new Set<string>();
   const autres = new Map<number, PrixReference>();
@@ -223,7 +248,7 @@ export async function receptionVue(receptionId: number): Promise<ReceptionVue | 
   const [lignes, charge, afRows, photos, p, commandees] = await Promise.all([
     db.select().from(schema.receptionLignes).where(eq(schema.receptionLignes.receptionId, receptionId)).orderBy(asc(schema.receptionLignes.id)),
     chargerMoteur(),
-    db.select().from(schema.articleFournisseurs).where(and(eq(schema.articleFournisseurs.fournisseurId, r.fournisseurId), eq(schema.articleFournisseurs.actif, true))),
+    liensDuFournisseur(r.fournisseurId),
     compterPhotos("reception", [receptionId]),
     chargerParametres(),
     r.commandeId
@@ -239,7 +264,7 @@ export async function receptionVue(receptionId: number): Promise<ReceptionVue | 
     seuilPrix: nombreDepuis(p, "seuil_hausse_prix"),
     lignes: lignes.map((l) => {
       const a = charge.articles.get(l.articleId);
-      const saisie = uniteReception(a);
+      const saisie = uniteReception(a, afRows.get(l.articleId));
       return {
         id: l.id,
         articleId: l.articleId,
@@ -258,10 +283,10 @@ export async function receptionVue(receptionId: number): Promise<ReceptionVue | 
         reference: references.get(l.articleId) ?? null,
       };
     }),
-    articlesFournisseur: [...new Set([...enCommande, ...afRows.map((af) => af.articleId)])]
+    articlesFournisseur: [...new Set([...enCommande, ...afRows.keys()])]
       .map((id) => charge.articles.get(id))
       .filter((a): a is NonNullable<typeof a> => !!a && a.statut !== "archive")
-      .map((a) => ({ id: a.id, nom: a.nom, unite: uniteReception(a).unite, commande: enCommande.has(a.id) }))
+      .map((a) => ({ id: a.id, nom: a.nom, unite: uniteReception(a, afRows.get(a.id)).unite, commande: enCommande.has(a.id) }))
       .sort((x, y) => Number(y.commande) - Number(x.commande) || x.nom.localeCompare(y.nom, "fr")),
     nbPhotos: photos.get(receptionId) ?? 0,
   };
@@ -282,10 +307,10 @@ export async function saisirLigneReception(
   valeurs: { qteRecue?: number | null; qteRefusee?: number | null; motifRefus?: string | null; prixHt?: number | null; tvaPct?: number | null },
   options: { enUniteReception?: boolean } = {},
 ): Promise<void> {
-  await exigerBrouillon(receptionId);
+  const r = await exigerBrouillon(receptionId);
   if (options.enUniteReception) {
-    // Quantités et prix saisis comme sur le BL (kg pour le cheddar) : conversion en unités de comptage.
-    const { facteur } = uniteReception((await chargerMoteur()).articles.get(articleId));
+    // Quantités et prix saisis comme sur le BL (seau, pack, kg pour le cheddar) : conversion en unités de comptage.
+    const { facteur } = uniteReception((await chargerMoteur()).articles.get(articleId), (await liensDuFournisseur(r.fournisseurId)).get(articleId));
     if (facteur !== 1) {
       valeurs = { ...valeurs };
       if (valeurs.qteRecue != null) valeurs.qteRecue = valeurs.qteRecue * facteur;
@@ -404,13 +429,14 @@ export async function validerReception(acteur: Acteur, receptionId: number): Pro
     lignes.filter((l) => l.prixHt !== null).map((l) => l.articleId),
   );
   const prixEleves: string[] = [];
+  const liens = await liensDuFournisseur(r.fournisseurId);
   for (const l of lignes) {
     if (l.prixHt === null) continue;
     const ref = references.get(l.articleId);
     const prix = Number(l.prixHt);
     if (!ref || ref.prix <= 0 || prix <= ref.prix * (1 + seuilPrix)) continue;
     const a = charge.articles.get(l.articleId);
-    const { unite, facteur } = uniteReception(a);
+    const { unite, facteur } = uniteReception(a, liens.get(l.articleId));
     prixEleves.push(
       `${a?.nom ?? l.articleId} : ${(prix * facteur).toFixed(2)} DH HT/${unite} sur le BL, matrice ${(ref.prix * facteur).toFixed(2)} DH (${ref.memeFournisseur ? "dernier prix de ce fournisseur" : `meilleur prix : ${ref.fournisseur}`}, ${ref.date}), +${(((prix - ref.prix) / ref.prix) * 100).toFixed(1)} %`,
     );

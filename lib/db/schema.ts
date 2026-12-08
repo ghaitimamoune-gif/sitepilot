@@ -913,6 +913,18 @@ export const retours = pgTable("retours", {
   creeLe: timestamp("cree_le", { withTimezone: true }).notNull().defaultNow().$defaultFn(maintenant),
 });
 
+/**
+ * Catalogues fournisseurs importés (fournisseurs réels, articles fournis, derniers prix des
+ * factures) : gardés pour la traçabilité et réappliqués quand la version de test est rechargée.
+ */
+export const cataloguesFournisseurs = pgTable("catalogues_fournisseurs", {
+  id: serial("id").primaryKey(),
+  contenu: jsonb("contenu").notNull(),
+  bilan: jsonb("bilan"),
+  importePar: text("importe_par"),
+  importeLe: timestamp("importe_le", { withTimezone: true }).notNull().defaultNow().$defaultFn(maintenant),
+});
+
 export const tachesJob = pgTable("taches_job", {
   cle: text("cle").primaryKey(),
   derniereExecution: timestamp("derniere_execution", { withTimezone: true }).notNull().defaultNow().$defaultFn(maintenant),
