@@ -10,8 +10,9 @@ import { journaliser, type Acteur } from "./journal";
 export const PARAMETRES_DEFAUT = {
   marge_generale: { valeur: "0.10", libelle: "Marge de sécurité générale (0,10 = 10 %)" },
   seuil_dlc_veille_fermeture: { valeur: "2", libelle: "DLC (jours) sous laquelle on ne prend pas d'avance la veille d'une fermeture" },
-  ca_defaut_semaine: { valeur: "18760", libelle: "CA de départ un jour de semaine (DH)" },
-  ca_defaut_weekend: { valeur: "28315", libelle: "CA de départ un jour de week-end (DH)" },
+  // Moyennes réelles du 1er novembre au 6 décembre 2026 (hors jours fériés), à défaut d'historique.
+  ca_defaut_semaine: { valeur: "11200", libelle: "CA de départ un jour de semaine (DH)" },
+  ca_defaut_weekend: { valeur: "28900", libelle: "CA de départ un jour de week-end (DH)" },
   historique_ca_occurrences: { valeur: "4", libelle: "Occurrences du même jour pour estimer le CA (médiane)" },
   seuil_ecart_ca: { valeur: "0.05", libelle: "Écart prévu/réalisé mis en évidence (0,05 = 5 %)" },
   seuil_variation_coefficient: { valeur: "0.20", libelle: "Variation d'un coefficient soumise aux propriétaires" },

@@ -28,16 +28,19 @@ export interface OptionsChargement {
    */
   pinsInconnus?: boolean;
   /**
-   * Recette du moteur : coefficients du classeur (jeu d'essai du brief) au lieu des
-   * coefficients mesurés sur les ventes réelles.
+   * Recette du moteur : valeurs du jeu d'essai du brief (coefficients du classeur, CA de départ
+   * d'octobre) au lieu des valeurs mesurées sur les ventes réelles.
    */
-  coefficientsClasseur?: boolean;
+  jeuEssaiBrief?: boolean;
 }
+
+/** CA de départ du jeu d'essai du brief (octobre 2026). */
+const CA_DEPART_BRIEF: Record<string, string> = { ca_defaut_semaine: "18760", ca_defaut_weekend: "28315" };
 
 export async function chargerDonneesInitiales(db: Db, log: (m: string) => void = () => undefined, options: OptionsChargement = {}): Promise<ResultatChargement> {
   log("Paramètres…");
   for (const [cle, v] of Object.entries(PARAMETRES_DEFAUT)) {
-    const valeur = cle === "code_enrolement" ? codeEnrolementAleatoire() : v.valeur;
+    const valeur = cle === "code_enrolement" ? codeEnrolementAleatoire() : options.jeuEssaiBrief && CA_DEPART_BRIEF[cle] ? CA_DEPART_BRIEF[cle] : v.valeur;
     await db.insert(schema.parametres).values({ cle, valeur, libelle: v.libelle, modifiePar: "données initiales" }).onConflictDoNothing();
   }
 
@@ -136,7 +139,7 @@ export async function chargerDonneesInitiales(db: Db, log: (m: string) => void =
       .onConflictDoUpdate({ target: schema.produitsVendus.nom, set: { ordre: i + 1, categorie: p.categorie } })
       .returning({ id: schema.produitsVendus.id });
     // Coefficients mesurés sur les ventes réelles quand ils existent, sinon valeurs du classeur.
-    const mesure = options.coefficientsClasseur ? undefined : COEFFICIENTS_MESURES.valeurs[p.nom];
+    const mesure = options.jeuEssaiBrief ? undefined : COEFFICIENTS_MESURES.valeurs[p.nom];
     for (const type of ["semaine", "weekend"] as const) {
       await db
         .insert(schema.coefficients)
