@@ -558,7 +558,7 @@ export const ventes = pgTable(
   (t) => [index("ventes_date_idx").on(t.date), index("ventes_produit_idx").on(t.produitId, t.date)],
 );
 
-/** Saisies du jour sur la fiche des préparations : reste de la veille, forçage. */
+/** Saisies du jour sur la fiche des préparations : forçage par la manager (le reste vient du comptage du matin ; reste_veille n'est plus saisi). */
 export const preparationsJour = pgTable(
   "preparations_jour",
   {

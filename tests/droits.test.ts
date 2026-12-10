@@ -19,7 +19,8 @@ describe("matrice des droits", () => {
 
   it("le responsable cuisine ne force pas les quantités, la manager oui", () => {
     expect(aLeDroit("resp_cuisine", "preparations:forcer")).toBe(false);
-    expect(aLeDroit("resp_cuisine", "preparations:restes")).toBe(true);
+    // Les restes de la veille viennent du comptage du matin du responsable cuisine.
+    expect(aLeDroit("resp_cuisine", "comptage_cuisine:ecrire")).toBe(true);
     expect(aLeDroit("manager", "preparations:forcer")).toBe(true);
   });
 

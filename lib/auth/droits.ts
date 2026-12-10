@@ -21,7 +21,6 @@ export type Droit =
   | "previsionnel:ecrire"
   | "ca_realise:ecrire"
   | "preparations:lire"
-  | "preparations:restes"
   | "preparations:forcer"
   | "prix:lire"
   | "prix:ecrire"
@@ -57,7 +56,6 @@ const MATRICE: Record<Droit, Role[]> = {
   "previsionnel:ecrire": ["proprietaire"],
   "ca_realise:ecrire": ["proprietaire", "manager"],
   "preparations:lire": ["proprietaire", "manager", "resp_achats", "resp_cuisine", "employe"],
-  "preparations:restes": ["resp_cuisine", "manager"],
   "preparations:forcer": ["manager"],
   "prix:lire": ["proprietaire", "manager", "resp_achats"],
   "prix:ecrire": ["proprietaire"],

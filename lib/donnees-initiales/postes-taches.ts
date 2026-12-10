@@ -114,7 +114,7 @@ export const TACHES: TacheInitiale[] = [
   },
   {
     titre: "Comptage du matin",
-    consigne: "Compter le frais et les préparations maison dans l'écran de comptage. Le stock théorique n'est pas affiché : compter réellement.",
+    consigne: "Compter le frais et les préparations maison dans l'écran de comptage. Le stock théorique n'est pas affiché : compter réellement. Les restes comptés sont déduits de la fiche des préparations.",
     poste: "Responsable cuisine",
     recurrence: "chaque_jour_ouvert",
     heureSemaine: "08:45",
@@ -152,7 +152,7 @@ export const TACHES: TacheInitiale[] = [
     heureWeekend: "10:00",
     preuve: "aucune",
     points: [
-      "Fiche des préparations consultée, restes de la veille saisis",
+      "Fiche des préparations consultée (restes déduits du comptage du matin)",
       "Boulettes lancées (MEP viande et fromage)",
       "Crudités et frites lancées (MEP légumes et frites)",
       "Sauces, pâte à cookies et citronnade vérifiées (MEP pâtisserie et boissons)",

@@ -3,6 +3,7 @@ import { db, schema, type Tx } from "@/lib/db";
 import { instantLocal, type ISODate } from "@/lib/dates";
 import type { DonneesMoteur } from "@/lib/engine/types";
 import { chargerMoteur } from "./moteur";
+import { saisiesFiche } from "./preparations";
 import { enregistrerMouvement } from "./stock";
 
 export type ModeConsommation = "import" | "estime";
@@ -47,11 +48,9 @@ export async function mouvementsTheoriques(date: ISODate): Promise<MouvementsJou
     const type = charge.moteur.calendrier.typeJournee(date);
     for (const p of charge.donnees.produits) unites.set(p.id, (p.coefficients[type] * ca) / 1000);
   }
-  const saisies = await db.select().from(schema.preparationsJour).where(eq(schema.preparationsJour.date, date));
-  const fiche = charge.moteur.fichePreparations(
-    date,
-    new Map(saisies.map((x) => [x.articleId, { resteVeille: x.resteVeille === null ? null : Number(x.resteVeille), forcee: x.forcee === null ? null : Number(x.forcee) }])),
-  );
+  // Production du jour : à préparer de la fiche (reste compté au comptage du matin, forçages).
+  const { saisies } = await saisiesFiche(date);
+  const fiche = charge.moteur.fichePreparations(date, saisies);
   return calculerMouvements(charge.donnees, unites, new Map(fiche.map((f) => [f.articleId, f.aPreparer])), mode);
 }
 
