@@ -1,8 +1,8 @@
-import { BoutonRupture } from "@/components/stocks/BoutonRupture";
+import { BoutonFinRupture, BoutonRupture } from "@/components/stocks/BoutonRupture";
 import { Badge, Carte, EnTete, Ligne, Vide } from "@/components/ui/primitives";
 import { aLeDroit } from "@/lib/auth/droits";
 import { exigerSession } from "@/lib/auth/session";
-import { instantCourt, journeeExploitation } from "@/lib/dates";
+import { heureLocale, instantCourt, journeeExploitation } from "@/lib/dates";
 import { fmtNombre } from "@/lib/format";
 import { chargerMoteur, joursProchaineLivraisonParArticle } from "@/lib/services/moteur";
 import { rupturesOuvertes } from "@/lib/services/ruptures";
@@ -43,11 +43,26 @@ export default async function PageStocks({ searchParams }: { searchParams: Promi
             <ul className="divide-rows">
               {ruptures.map((r) => (
                 <li key={r.r.id} className="py-2">
-                  <span className="font-medium">{r.article}</span> {r.structurant && <Badge teinte="brand">structurant</Badge>}
-                  <span className="block text-xs text-muted">
-                    signalée le {instantCourt(r.r.signaleeLe)} par {r.prenom ?? "—"}
-                    {r.r.commentaire ? ` — ${r.r.commentaire}` : ""} · se lève à la prochaine réception
-                  </span>
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <span className="font-medium">{r.article}</span> {r.structurant && <Badge teinte="brand">structurant</Badge>}
+                      <span className="block text-xs text-muted">
+                        signalée le {instantCourt(r.r.signaleeLe)} par {r.prenom ?? "—"}
+                        {r.r.commentaire ? ` — ${r.r.commentaire}` : ""} · se lève à la prochaine réception
+                      </span>
+                    </div>
+                    {peutSignaler && <BoutonFinRupture ruptureId={r.r.id} produitsRetires={r.menu?.statut === "retire"} />}
+                  </div>
+                  {r.r.produits.length > 0 && (
+                    <p className="mt-1 text-sm">
+                      <span className={r.menu?.statut === "retire" ? "text-emerald-700" : "font-semibold text-red-700"}>
+                        {r.menu?.statut === "retire"
+                          ? `Retiré du menu${r.menu.prenom ? ` par ${r.menu.prenom}` : ""}${r.menu.faiteLe ? ` à ${heureLocale(r.menu.faiteLe)}` : ""} : `
+                          : "À retirer du menu : "}
+                      </span>
+                      {r.r.produits.join(", ")}
+                    </p>
+                  )}
                 </li>
               ))}
             </ul>
@@ -97,7 +112,7 @@ export default async function PageStocks({ searchParams }: { searchParams: Promi
                       </span>
                     }
                   />
-                  {peutSignaler && !enRupture.has(a.id) && a.nature !== "preparation" && (
+                  {peutSignaler && !enRupture.has(a.id) && (a.nature !== "preparation" || a.partAvance !== null) && (
                     <div className="pb-2 pl-1">
                       <BoutonRupture articleId={a.id} structurant={a.structurant} compact />
                     </div>

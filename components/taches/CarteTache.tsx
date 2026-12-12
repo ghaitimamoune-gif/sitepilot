@@ -30,7 +30,8 @@ export interface TacheCarte {
   pointsCoches: boolean[];
 }
 
-export function CarteTache({ t, poste, href }: { t: TacheCarte; poste?: string; href?: string }) {
+/** `avec` : pour une tâche partagée, l'autre poste qui peut la faire (« avec Manager »). */
+export function CarteTache({ t, poste, href, avec }: { t: TacheCarte; poste?: string; href?: string; avec?: string | null }) {
   const faite = t.statut === "faite" || t.statut === "verifiee";
   const enRetard = !faite && t.statut !== "annulee" && t.statut !== "non_faite" && t.echeance.getTime() < Date.now();
   const coches = t.pointsCoches.filter(Boolean).length;
@@ -44,6 +45,7 @@ export function CarteTache({ t, poste, href }: { t: TacheCarte; poste?: string; 
         <p className={`font-semibold leading-snug ${faite ? "line-through" : ""}`}>{t.titre}</p>
         <div className="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-muted">
           {poste && <span>{poste}</span>}
+          {avec && <span className="font-medium text-brand">avec {avec}</span>}
           {t.points.length > 0 && <span>{coches}/{t.points.length} points</span>}
           {t.preuve === "photos" && <span>{t.photosMin} photo{t.photosMin > 1 ? "s" : ""} min.</span>}
           {t.preuve === "valeurs" && <span>valeurs à saisir</span>}

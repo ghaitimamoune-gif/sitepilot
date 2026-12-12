@@ -28,9 +28,12 @@ export type Droit =
   | "comptage_cuisine:lire"
   | "comptage_reserve:ecrire"
   | "comptage_reserve:lire"
+  | "economat:sortir"
+  | "economat:lire"
   | "commandes:lire"
   | "commandes:ecrire"
   | "commandes:valider"
+  | "commandes:valider_emballages"
   | "receptions:lire"
   | "receptions:ecrire"
   | "fournisseurs:creer"
@@ -61,11 +64,16 @@ const MATRICE: Record<Droit, Role[]> = {
   "prix:ecrire": ["proprietaire"],
   "comptage_cuisine:ecrire": ["resp_cuisine", "manager"],
   "comptage_cuisine:lire": ["proprietaire", "resp_cuisine", "manager"],
-  "comptage_reserve:ecrire": ["resp_achats"],
-  "comptage_reserve:lire": ["proprietaire", "resp_achats"],
+  // L'économat : la manager en a les clés et le compte avec la responsable achats.
+  "comptage_reserve:ecrire": ["resp_achats", "manager"],
+  "comptage_reserve:lire": ["proprietaire", "resp_achats", "manager"],
+  "economat:sortir": ["manager", "proprietaire"],
+  "economat:lire": ["proprietaire", "manager", "resp_achats"],
   "commandes:lire": ["proprietaire", "manager", "resp_achats"],
   "commandes:ecrire": ["resp_achats"],
   "commandes:valider": ["proprietaire"],
+  // Renouvellement habituel d'emballages, sous le seuil, chez un fournisseur connu (voir niveauValidation).
+  "commandes:valider_emballages": ["manager"],
   "receptions:lire": ["proprietaire", "manager", "resp_cuisine"],
   "receptions:ecrire": ["manager", "resp_cuisine"],
   "fournisseurs:creer": ["proprietaire", "manager", "resp_achats"],

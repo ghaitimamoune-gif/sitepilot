@@ -5,7 +5,7 @@ import { Badge, EnTete } from "@/components/ui/primitives";
 import { aLeDroit } from "@/lib/auth/droits";
 import { exigerDroit } from "@/lib/auth/session";
 import { dateLongue, instantCourt } from "@/lib/dates";
-import { commandeVue, LIBELLE_STATUT_COMMANDE } from "@/lib/services/commandes";
+import { commandeVue, LIBELLE_STATUT_COMMANDE, peutValiderCommande } from "@/lib/services/commandes";
 import { chargerMoteur } from "@/lib/services/moteur";
 import { serialiser } from "@/lib/vues";
 
@@ -15,7 +15,7 @@ export default async function PageCommande({ params }: { params: Promise<{ id: s
   const vue = await commandeVue(Number(id));
   if (!vue) notFound();
   const peutEcrire = aLeDroit(s.poste.role, "commandes:ecrire");
-  const peutValider = aLeDroit(s.poste.role, "commandes:valider");
+  const peutValider = peutValiderCommande(s.poste.role, vue.commande);
   const { articles } = await chargerMoteur();
   const catalogue = [...articles.values()]
     .filter((a) => a.statut !== "archive" && a.nature !== "preparation")

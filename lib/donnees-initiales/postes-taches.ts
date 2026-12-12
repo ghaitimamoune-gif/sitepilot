@@ -43,6 +43,8 @@ export interface TacheInitiale {
   titre: string;
   consigne?: string;
   poste: string;
+  /** Tâche partagée : ce second poste la voit aussi et peut la faire. */
+  binome?: string;
   recurrence: "chaque_jour_ouvert" | "jours_semaine" | "hebdomadaire" | "mensuelle";
   joursSemaine?: number[];
   heureSemaine: string;
@@ -59,6 +61,40 @@ export interface TacheInitiale {
 }
 
 const FRIGO = (n: number): ValeurAttendue => ({ label: `Frigo ${n}`, min: 0, max: 4, unite: "°C" });
+
+/**
+ * Comptages de l'économat : la manager tient les clés, elle compte avec la responsable achats,
+ * au même moment (l'une compte, l'autre saisit). La tâche est sur les deux profils.
+ */
+const A_DEUX = "À deux : la manager (clés de l'économat) et la responsable achats. L'une compte, l'autre saisit.";
+const TOUT_LE_STOCK = `${A_DEUX} Compter tout le stock : l'économat, les frigos et ce qui est déjà sorti en cuisine.`;
+const ECONOMAT_SEUL = `${A_DEUX} Compter l'économat seulement : ce qui en est sorti est compté comme consommé.`;
+const comptageEconomat = (titre: string, famille: string, consigne: string, ordre: number, mensuel = false): TacheInitiale => ({
+  titre,
+  consigne,
+  poste: "Manager",
+  binome: "Responsable achats",
+  recurrence: mensuel ? "mensuelle" : "hebdomadaire",
+  joursSemaine: [3],
+  heureSemaine: "15:45",
+  heureWeekend: "15:45",
+  delaiRemonteeMin: mensuel ? 240 : 120,
+  preuve: "aucune",
+  ecranLie: "comptage",
+  famille,
+  ordre,
+});
+const COMPTAGES_ECONOMAT: TacheInitiale[] = [
+  comptageEconomat("Comptage hebdomadaire : épicerie et crémerie", "Épicerie et crémerie", TOUT_LE_STOCK, 29),
+  comptageEconomat("Comptage hebdomadaire : surgelés", "Surgelés", TOUT_LE_STOCK, 30),
+  // L'huile n'est pas déduite des ventes : ses sorties sont notées, comme les emballages.
+  comptageEconomat("Comptage hebdomadaire : huile de friture", "Huile de friture", ECONOMAT_SEUL, 31),
+  comptageEconomat("Comptage hebdomadaire : emballages et stickers", "Emballages et stickers", ECONOMAT_SEUL, 32),
+  comptageEconomat("Comptage hebdomadaire : consommables de salle", "Consommables de salle", ECONOMAT_SEUL, 33),
+  comptageEconomat("Comptage hebdomadaire : entretien et hygiène", "Entretien et hygiène", ECONOMAT_SEUL, 34),
+  comptageEconomat("Comptage mensuel : tenues", "Tenues", ECONOMAT_SEUL, 35, true),
+  comptageEconomat("Comptage mensuel : petit matériel", "Petit matériel", ECONOMAT_SEUL, 36, true),
+];
 
 export const TACHES: TacheInitiale[] = [
   {
@@ -106,7 +142,7 @@ export const TACHES: TacheInitiale[] = [
       "DLC des crudités taillées contrôlées",
       "Rotation premier entré, premier sorti respectée",
       "Niveau de pain pour le service",
-      "Niveau de cheddar et d'emballages",
+      "Niveau de cheddar vérifié ; besoins en épicerie et emballages demandés à la manager (économat)",
       "Produits entamés filmés et datés",
       "Rien au sol dans la chambre froide",
     ],
@@ -175,7 +211,7 @@ export const TACHES: TacheInitiale[] = [
   {
     titre: "Ouverture salle : propreté, ambiance, consommables",
     consigne: "Fiche 03.4 du manuel. Photo de la salle prête.",
-    poste: "Responsable salle",
+    poste: "Manager",
     recurrence: "chaque_jour_ouvert",
     heureSemaine: "11:45",
     heureWeekend: "12:45",
@@ -184,7 +220,7 @@ export const TACHES: TacheInitiale[] = [
     points: [
       "Tables et chaises propres et alignées",
       "Sol de salle et entrée propres",
-      "Sanitaires propres, savon et papier",
+      "Sanitaires clients propres, savon et papier",
       "Musique, éclairage, climatisation réglés",
       "Serviettes, couverts, sauces en libre-service remplis",
       "Vitrine et comptoir propres",
@@ -193,7 +229,8 @@ export const TACHES: TacheInitiale[] = [
   },
   {
     titre: "Ouverture de la caisse : fonds compté, caisse et terminal testés",
-    poste: "Responsable salle",
+    consigne: "La responsable achats tient la caisse et la prise de commande.",
+    poste: "Responsable achats",
     recurrence: "chaque_jour_ouvert",
     heureSemaine: "12:00",
     heureWeekend: "13:00",
@@ -210,6 +247,30 @@ export const TACHES: TacheInitiale[] = [
     heureSemaine: "12:15",
     heureWeekend: "13:15",
     preuve: "aucune",
+    ordre: 10,
+  },
+  {
+    titre: "Sanitaires clients : passage du midi",
+    consigne: "Photo des sanitaires après le passage.",
+    poste: "Manager",
+    recurrence: "chaque_jour_ouvert",
+    heureSemaine: "14:30",
+    heureWeekend: "15:30",
+    preuve: "photos",
+    photosMin: 1,
+    points: ["Lavabo et miroir propres", "Savon et papier essuie-mains remplis", "Papier toilette en place", "Sol sec et propre", "Poubelle vidée", "Aucune odeur"],
+    ordre: 10,
+  },
+  {
+    titre: "Sanitaires clients : passage du soir",
+    consigne: "Photo des sanitaires après le passage.",
+    poste: "Manager",
+    recurrence: "chaque_jour_ouvert",
+    heureSemaine: "21:00",
+    heureWeekend: "21:30",
+    preuve: "photos",
+    photosMin: 1,
+    points: ["Lavabo et miroir propres", "Savon et papier essuie-mains remplis", "Papier toilette en place", "Sol sec et propre", "Poubelle vidée", "Aucune odeur"],
     ordre: 10,
   },
   {
@@ -276,7 +337,7 @@ export const TACHES: TacheInitiale[] = [
     ordre: 16,
   },
   {
-    titre: "Toaster, four, siphons, cycle de la machine soft serve",
+    titre: "Toaster, four et siphons",
     consigne: "Plan de nettoyage 03.8.",
     poste: "Plonge et desserts",
     recurrence: "chaque_jour_ouvert",
@@ -284,7 +345,34 @@ export const TACHES: TacheInitiale[] = [
     heureWeekend: "23:45",
     preuve: "photos",
     photosMin: 2,
-    points: ["Toaster nettoyé", "Four nettoyé", "Siphons débouchés et nettoyés", "Cycle de nettoyage de la machine soft serve lancé"],
+    points: ["Toaster nettoyé", "Four nettoyé", "Siphons débouchés et nettoyés"],
+    ordre: 17,
+  },
+  {
+    // La machine est en salle et sa manipulation est délicate : manager ou responsable achats.
+    titre: "Machine à glace : relevé de température",
+    consigne: "Une valeur hors plage : ne rien servir, ne rien jeter, prévenir la manager.",
+    poste: "Responsable achats",
+    binome: "Manager",
+    recurrence: "chaque_jour_ouvert",
+    heureSemaine: "22:40",
+    heureWeekend: "23:40",
+    preuve: "valeurs",
+    valeurs: [{ label: "Cuve de mix de la machine à glace", min: 0, max: 4, unite: "°C" }],
+    structurante: true,
+    ordre: 17,
+  },
+  {
+    titre: "Machine à glace : cycle de nettoyage du soir",
+    consigne: "Plan de nettoyage 03.8. Manipulation délicate : réservée à la manager et à la responsable achats.",
+    poste: "Responsable achats",
+    binome: "Manager",
+    recurrence: "chaque_jour_ouvert",
+    heureSemaine: "22:45",
+    heureWeekend: "23:45",
+    preuve: "photos",
+    photosMin: 1,
+    points: ["Cycle de nettoyage lancé", "Becs de distribution et égouttoir nettoyés", "Extérieur de la machine essuyé"],
     ordre: 17,
   },
   {
@@ -322,7 +410,7 @@ export const TACHES: TacheInitiale[] = [
     ordre: 20,
   },
   {
-    titre: "Relevé final des températures (4 équipements)",
+    titre: "Relevé final des températures (3 équipements)",
     poste: "Responsable cuisine",
     recurrence: "chaque_jour_ouvert",
     heureSemaine: "23:05",
@@ -332,7 +420,6 @@ export const TACHES: TacheInitiale[] = [
       { label: "Chambre froide", min: 0, max: 4, unite: "°C" },
       { label: "Frigo viande", min: 0, max: 4, unite: "°C" },
       { label: "Congélateur", min: -25, max: -18, unite: "°C" },
-      { label: "Machine soft serve", min: 0, max: 4, unite: "°C" },
     ],
     structurante: true,
     ordre: 21,
@@ -349,7 +436,7 @@ export const TACHES: TacheInitiale[] = [
     ordre: 22,
   },
   {
-    titre: "Fermeture salle : tables, sol, sanitaires, vitrine, consommables",
+    titre: "Ménage de fermeture de la salle : tables, sol, sanitaires, vitrine",
     poste: "Ménage et débarrassage",
     recurrence: "chaque_jour_ouvert",
     heureSemaine: "22:45",
@@ -360,7 +447,27 @@ export const TACHES: TacheInitiale[] = [
     ordre: 23,
   },
   {
+    titre: "Fermeture salle : contrôle final",
+    consigne: "Après le ménage de fermeture. Photo de la salle et des sanitaires.",
+    poste: "Manager",
+    recurrence: "chaque_jour_ouvert",
+    heureSemaine: "22:55",
+    heureWeekend: "23:55",
+    preuve: "photos",
+    photosMin: 2,
+    points: [
+      "Salle propre : tables, chaises, sol, vitrine",
+      "Sanitaires clients propres et réapprovisionnés",
+      "Consommables prêts pour le lendemain",
+      "Musique, éclairage et climatisation de salle éteints",
+      "Économat fermé à clé, sorties du jour notées",
+      "Portes et rideau fermés",
+    ],
+    ordre: 23,
+  },
+  {
     titre: "Caisse de fermeture, comptée à deux",
+    consigne: "Avec la responsable achats, qui tient la caisse.",
     poste: "Manager",
     recurrence: "chaque_jour_ouvert",
     heureSemaine: "23:00",
@@ -388,7 +495,7 @@ export const TACHES: TacheInitiale[] = [
     ordre: 25,
   },
   {
-    titre: "Hebdomadaire : filtres de hotte, intérieur des frigos, étagères et réserve, démontage de la machine soft serve",
+    titre: "Hebdomadaire : filtres de hotte, intérieur des frigos, étagères et réserve",
     consigne: "Plan de nettoyage 03.8.",
     poste: "Plonge et desserts",
     recurrence: "hebdomadaire",
@@ -398,7 +505,22 @@ export const TACHES: TacheInitiale[] = [
     delaiRemonteeMin: 180,
     preuve: "photos",
     photosMin: 3,
-    points: ["Filtres de hotte dégraissés", "Intérieur des frigos nettoyé", "Étagères et réserve nettoyées", "Machine soft serve démontée et nettoyée"],
+    points: ["Filtres de hotte dégraissés", "Intérieur des frigos nettoyé", "Étagères et réserve nettoyées"],
+    ordre: 26,
+  },
+  {
+    titre: "Machine à glace : démontage et nettoyage complet",
+    consigne: "Plan de nettoyage 03.8 et notice de la machine. Manipulation délicate : réservée à la manager et à la responsable achats.",
+    poste: "Responsable achats",
+    binome: "Manager",
+    recurrence: "hebdomadaire",
+    joursSemaine: [2],
+    heureSemaine: "15:45",
+    heureWeekend: "15:45",
+    delaiRemonteeMin: 180,
+    preuve: "photos",
+    photosMin: 2,
+    points: ["Machine vidée et démontée", "Pièces lavées, désinfectées et séchées", "Joints vérifiés", "Machine remontée et testée"],
     ordre: 26,
   },
   {
@@ -426,14 +548,7 @@ export const TACHES: TacheInitiale[] = [
     points: ["Congélateur dégivré et nettoyé", "Luminaires et hauteurs dépoussiérés"],
     ordre: 28,
   },
-  { titre: "Comptage hebdomadaire : épicerie et crémerie", poste: "Responsable cuisine", recurrence: "hebdomadaire", joursSemaine: [3], heureSemaine: "15:45", heureWeekend: "15:45", delaiRemonteeMin: 120, preuve: "aucune", ecranLie: "comptage", famille: "Épicerie et crémerie", ordre: 29 },
-  { titre: "Comptage hebdomadaire : surgelés", poste: "Responsable cuisine", recurrence: "hebdomadaire", joursSemaine: [3], heureSemaine: "15:45", heureWeekend: "15:45", delaiRemonteeMin: 120, preuve: "aucune", ecranLie: "comptage", famille: "Surgelés", ordre: 30 },
-  { titre: "Comptage hebdomadaire : huile de friture", poste: "Responsable cuisine", recurrence: "hebdomadaire", joursSemaine: [3], heureSemaine: "15:45", heureWeekend: "15:45", delaiRemonteeMin: 120, preuve: "aucune", ecranLie: "comptage", famille: "Huile de friture", ordre: 31 },
-  { titre: "Comptage hebdomadaire : emballages et stickers", poste: "Responsable achats", recurrence: "hebdomadaire", joursSemaine: [3], heureSemaine: "15:45", heureWeekend: "15:45", delaiRemonteeMin: 120, preuve: "aucune", ecranLie: "comptage", famille: "Emballages et stickers", ordre: 32 },
-  { titre: "Comptage hebdomadaire : consommables de salle", poste: "Responsable achats", recurrence: "hebdomadaire", joursSemaine: [3], heureSemaine: "15:45", heureWeekend: "15:45", delaiRemonteeMin: 120, preuve: "aucune", ecranLie: "comptage", famille: "Consommables de salle", ordre: 33 },
-  { titre: "Comptage hebdomadaire : entretien et hygiène", poste: "Responsable achats", recurrence: "hebdomadaire", joursSemaine: [3], heureSemaine: "15:45", heureWeekend: "15:45", delaiRemonteeMin: 120, preuve: "aucune", ecranLie: "comptage", famille: "Entretien et hygiène", ordre: 34 },
-  { titre: "Comptage mensuel : tenues", poste: "Responsable achats", recurrence: "mensuelle", joursSemaine: [3], heureSemaine: "15:45", heureWeekend: "15:45", delaiRemonteeMin: 240, preuve: "aucune", ecranLie: "comptage", famille: "Tenues", ordre: 35 },
-  { titre: "Comptage mensuel : petit matériel", poste: "Responsable achats", recurrence: "mensuelle", joursSemaine: [3], heureSemaine: "15:45", heureWeekend: "15:45", delaiRemonteeMin: 240, preuve: "aucune", ecranLie: "comptage", famille: "Petit matériel", ordre: 36 },
+  ...COMPTAGES_ECONOMAT,
 ];
 
 /** Fournisseurs de départ : la section 15 (catalogue) n'étant pas jointe au brief, ces fiches sont « à vérifier ». */

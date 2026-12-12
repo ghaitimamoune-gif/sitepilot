@@ -32,8 +32,13 @@ export function DetailCommande({ vue, peutEcrire, peutValider }: { vue: Commande
 
   return (
     <div className="flex flex-col gap-4">
-      {commande.statut === "refusee" && <Message type="erreur">Refusée par un propriétaire : {commande.commentaireValidation}</Message>}
-      {commande.statut === "en_attente_validation" && !peutValider && <Message type="info">En attente de validation d&apos;un propriétaire (fournisseur soumis à validation).</Message>}
+      {commande.statut === "refusee" && <Message type="erreur">Refusée : {commande.commentaireValidation}</Message>}
+      {commande.statut === "en_attente_validation" && !peutValider && (
+        <Message type="info">
+          En attente de validation {commande.validationRole === "manager" ? "de la manager" : "d'un propriétaire"}.
+          {commande.motifValidation ? ` ${commande.motifValidation}` : ""}
+        </Message>
+      )}
       {haussesPrix.length > 0 && (
         <Message type="attention">
           Hausses de prix : {haussesPrix.map((h) => `${h.nom} ${fmtDH(h.ancien, 2)} → ${fmtDH(h.nouveau, 2)}`).join(" ; ")}
@@ -115,8 +120,9 @@ export function DetailCommande({ vue, peutEcrire, peutValider }: { vue: Commande
 
       {peutValider && commande.statut === "en_attente_validation" && (
         <div className="card flex flex-col gap-2 border-sky-300">
-          <h2 className="text-base">Validation propriétaire</h2>
+          <h2 className="text-base">Validation</h2>
           <p className="text-sm text-muted">Montant estimé {fmtDH(commande.montantEstime)} · {lignes.length} ligne(s){haussesPrix.length > 0 ? ` · ${haussesPrix.length} hausse(s) de prix` : ""}</p>
+          {commande.motifValidation && <p className="text-sm">{commande.motifValidation}</p>}
           <BoutonAction className="btn-brand w-full" action={() => actionValider(commande.id, true, commentaire || null)}>
             Valider
           </BoutonAction>

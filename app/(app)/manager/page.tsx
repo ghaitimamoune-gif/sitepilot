@@ -9,9 +9,11 @@ import { dateCourte, dateLongue, instantCourt, journeeExploitation } from "@/lib
 import { fmtDH } from "@/lib/format";
 import { alertesOuvertes } from "@/lib/services/alertes";
 import { clotureDuJour } from "@/lib/services/cloture";
+import { listerCommandes, peutValiderCommande } from "@/lib/services/commandes";
+import { sortiesRecentes } from "@/lib/services/economat";
 import { livraisonsAttendues, receptionsDuJour } from "@/lib/services/receptions";
 import { remplacementsActifs } from "@/lib/services/remplacements";
-import { genererTachesDuJour, tachesDuPoste, tachesRemonteesPour } from "@/lib/services/taches";
+import { genererTachesDuJour, partenaireDe, partenairesDesTaches, tachesDuPoste, tachesRemonteesPour } from "@/lib/services/taches";
 import { serialiser } from "@/lib/vues";
 
 export default async function PageManager() {
@@ -19,7 +21,7 @@ export default async function PageManager() {
   const journee = journeeExploitation();
   await genererTachesDuJour(journee);
   const gereComptes = aLeDroit(s.poste.role, "comptes:employes");
-  const [taches, receptions, remontees, alertes, cloture, attendues, remplacements] = await Promise.all([
+  const [taches, receptions, remontees, alertes, cloture, attendues, remplacements, enAttente, sorties] = await Promise.all([
     tachesDuPoste(s.poste.id, journee),
     receptionsDuJour(journee),
     tachesRemonteesPour("manager", journee),
@@ -27,8 +29,12 @@ export default async function PageManager() {
     clotureDuJour(journee),
     livraisonsAttendues(journee),
     gereComptes ? remplacementsActifs() : Promise.resolve([]),
+    listerCommandes(["en_attente_validation"]),
+    aLeDroit(s.poste.role, "economat:lire") ? sortiesRecentes(1) : Promise.resolve([]),
   ]);
   const restantes = taches.filter((t) => ["a_faire", "a_refaire", "en_retard", "bloquee"].includes(t.statut));
+  const noms = await partenairesDesTaches(taches, s.poste.id);
+  const aValider = enAttente.filter((c) => peutValiderCommande(s.poste.role, c.c));
   return (
     <>
       <EnTete titre="Exploitation" sousTitre={dateLongue(journee)} action={<Link href="/taches/nouvelle" className="btn-ghost btn-sm">+ Tâche</Link>} />
@@ -53,11 +59,31 @@ export default async function PageManager() {
           ) : (
             <div className="flex flex-col gap-2">
               {restantes.slice(0, 4).map((t) => (
-                <CarteTache key={t.id} t={t} />
+                <CarteTache key={t.id} t={t} avec={partenaireDe(t, s.poste.id, noms)} />
               ))}
             </div>
           )}
         </Carte>
+        {aValider.length > 0 && (
+          <Carte titre={`Commandes à valider (${aValider.length})`} className="border-sky-300" action={<Link href="/commandes" className="lien text-sm text-brand">Commandes</Link>}>
+            <ul className="divide-rows">
+              {aValider.map((c) => (
+                <li key={c.c.id}>
+                  <Ligne href={`/commandes/${c.c.id}`} gauche={<span className="font-medium">{c.fournisseur}</span>} droite={<span className="text-sm">{fmtDH(c.c.montantEstime)}</span>} />
+                </li>
+              ))}
+            </ul>
+          </Carte>
+        )}
+        {aLeDroit(s.poste.role, "economat:sortir") && (
+          <Carte titre="Économat" action={<Link href="/economat" className="btn-brand btn-sm">Noter une sortie</Link>}>
+            <p className="text-sm text-muted">
+              {sorties.length === 0
+                ? "Aucune sortie notée aujourd'hui. Emballages, entretien, consommables : notez ce que vous sortez."
+                : `${sorties.length} sortie${sorties.length > 1 ? "s" : ""} notée${sorties.length > 1 ? "s" : ""} aujourd'hui.`}
+            </p>
+          </Carte>
+        )}
         <Carte titre={`Livraisons attendues aujourd'hui (${attendues.length})`} action={<Link href="/receptions" className="lien text-sm text-brand">Réceptions</Link>}>
           <LivraisonsAttendues livraisons={attendues} peutEcrire={aLeDroit(s.poste.role, "receptions:ecrire")} />
         </Carte>

@@ -41,7 +41,7 @@ describe.skipIf(!disponible)("réceptions : livraisons attendues, unités du BL,
   /** Commande préparée, validée si besoin, envoyée, attendue aujourd'hui. */
   async function commandeEnvoyee(fournisseurId: number, articleId: number, qte: number): Promise<number> {
     const id = await ajouterLigneManuelle(achats, fournisseurId, articleId, qte);
-    if ((await preparerCommande(achats, id)) === "en_attente_validation") await validerCommande(owner, id, true, null);
+    if ((await preparerCommande(achats, id)).statut === "en_attente_validation") await validerCommande(owner, "proprietaire", id, true, null);
     const m = await messageWhatsApp(id, "Salma");
     await confirmerEnvoi(achats, id, m.texte);
     await db.update(schema.commandes).set({ dateLivraison: AUJOURDHUI }).where(eq(schema.commandes.id, id));

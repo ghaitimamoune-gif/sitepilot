@@ -3,8 +3,9 @@ import { db, schema, type Tx } from "@/lib/db";
 import { dateLocale, dateLongue, heureLocale, joursEntre, type ISODate } from "@/lib/dates";
 import { prochaineLivraison, proposerQuantite, proposerQuantiteFixe, type PropositionCommande } from "@/lib/engine/commandes";
 import { arrondiConditionnement } from "@/lib/engine/moteur";
-import { fmtQuantite } from "@/lib/format";
-import { creerAlerte } from "./alertes";
+import type { Role } from "@/lib/auth/droits";
+import { fmtDH, fmtQuantite } from "@/lib/format";
+import { cloreAlertesParCle, creerAlerte } from "./alertes";
 import { chargerCalendrier } from "./calendrier";
 import { journaliser, type Acteur } from "./journal";
 import { chargerMoteur } from "./moteur";
@@ -377,10 +378,24 @@ async function exigerModifiable(commandeId: number) {
   return c;
 }
 
+/**
+ * Une commande validée (manager ou propriétaire) puis modifiée repasse en brouillon : elle sera
+ * soumise de nouveau. Sinon une commande validée à 3 000 DH pourrait partir à 20 000 DH.
+ */
+async function annulerValidationSiModifiee(ex: Tx | typeof db, acteur: Acteur, c: typeof schema.commandes.$inferSelect): Promise<void> {
+  if (c.statut !== "prete" || !c.valideeLe) return;
+  await ex
+    .update(schema.commandes)
+    .set({ statut: "brouillon", valideeParPosteId: null, valideeParPersonneId: null, valideeLe: null, validationRole: null, motifValidation: null, modifieLe: new Date() })
+    .where(eq(schema.commandes.id, c.id));
+  await journaliser(acteur, "commande", "validation_annulee", { entiteId: c.id, avant: { statut: "prete", valideeLe: c.valideeLe } });
+}
+
 export async function modifierLigne(acteur: Acteur, ligneId: number, qteCommandee: number): Promise<void> {
   const [l] = await db.select().from(schema.commandeLignes).where(eq(schema.commandeLignes.id, ligneId));
   if (!l) throw new Error("Ligne introuvable.");
-  await exigerModifiable(l.commandeId);
+  const c = await exigerModifiable(l.commandeId);
+  if (Number(l.qteCommandee) !== Math.max(0, qteCommandee)) await annulerValidationSiModifiee(db, acteur, c);
   let qteUnite = 1;
   if (l.articleFournisseurId) {
     const [af] = await db.select().from(schema.articleFournisseurs).where(eq(schema.articleFournisseurs.id, l.articleFournisseurId));
@@ -397,7 +412,8 @@ export async function modifierLigne(acteur: Acteur, ligneId: number, qteCommande
 export async function retirerLigne(acteur: Acteur, ligneId: number): Promise<void> {
   const [l] = await db.select().from(schema.commandeLignes).where(eq(schema.commandeLignes.id, ligneId));
   if (!l) return;
-  await exigerModifiable(l.commandeId);
+  const c = await exigerModifiable(l.commandeId);
+  await annulerValidationSiModifiee(db, acteur, c);
   await db.delete(schema.commandeLignes).where(eq(schema.commandeLignes.id, ligneId));
   await recalculerMontant(db, l.commandeId);
   await journaliser(acteur, "commande_ligne", "retirer", { entiteId: ligneId, avant: l });
@@ -410,6 +426,7 @@ export async function changerFournisseurLigne(acteur: Acteur, ligneId: number, a
   const c = await exigerModifiable(l.commandeId);
   const [af] = await db.select().from(schema.articleFournisseurs).where(eq(schema.articleFournisseurs.id, articleFournisseurId));
   if (!af || af.articleId !== l.articleId) throw new Error("Fournisseur non lié à cet article.");
+  if (af.id !== l.articleFournisseurId) await annulerValidationSiModifiee(db, acteur, c);
   if (af.fournisseurId === c.fournisseurId) {
     await db
       .update(schema.commandeLignes)
@@ -632,35 +649,93 @@ export async function listerCommandes(statuts?: StatutCommande[], limite = 100) 
   return rows.map((r) => ({ ...r, nbLignes: parId.get(r.c.id)?.n ?? 0, nbPrioritaires: parId.get(r.c.id)?.prioritaire ?? 0 }));
 }
 
+export interface NiveauValidation {
+  role: Extract<Role, "manager" | "proprietaire">;
+  motif: string;
+}
+
+/**
+ * Qui valide une commande soumise à validation. La manager valide le renouvellement habituel
+ * d'emballages : rien que des emballages ou consommables, chez un fournisseur connu (fiche vérifiée,
+ * déjà acheté), tous les prix connus, montant sous le seuil. Sinon, un propriétaire : grosse
+ * commande, nouveau fournisseur, produits alimentaires.
+ */
+export async function niveauValidation(commandeId: number, ex: Tx | typeof db = db): Promise<NiveauValidation> {
+  const [c] = await ex.select().from(schema.commandes).where(eq(schema.commandes.id, commandeId));
+  if (!c) throw new Error("Commande introuvable.");
+  const [f] = await ex.select().from(schema.fournisseurs).where(eq(schema.fournisseurs.id, c.fournisseurId));
+  const lignes = await ex
+    .select({ nom: schema.articles.nom, nature: schema.articles.nature, prixEstime: schema.commandeLignes.prixEstime })
+    .from(schema.commandeLignes)
+    .innerJoin(schema.articles, eq(schema.articles.id, schema.commandeLignes.articleId))
+    .where(and(eq(schema.commandeLignes.commandeId, commandeId), ne(schema.commandeLignes.qteCommandee, "0")));
+  const proprietaire = (motif: string): NiveauValidation => ({ role: "proprietaire", motif });
+  if (lignes.length === 0 || !lignes.every((l) => l.nature === "emballage" || l.nature === "consommable")) {
+    return proprietaire("Commande qui ne contient pas que des emballages : validation par un propriétaire.");
+  }
+  if (f.statut !== "actif") return proprietaire("Nouveau fournisseur (fiche à vérifier) : validation par un propriétaire.");
+  const [prixConnu] = await ex
+    .select({ id: schema.prix.id })
+    .from(schema.prix)
+    .innerJoin(schema.articleFournisseurs, eq(schema.articleFournisseurs.id, schema.prix.articleFournisseurId))
+    .where(eq(schema.articleFournisseurs.fournisseurId, f.id))
+    .limit(1);
+  const [dejaCommande] = await ex
+    .select({ id: schema.commandes.id })
+    .from(schema.commandes)
+    .where(and(eq(schema.commandes.fournisseurId, f.id), ne(schema.commandes.id, commandeId), inArray(schema.commandes.statut, ["envoyee", "recue_partiellement", "recue", "cloturee"])))
+    .limit(1);
+  if (!prixConnu && !dejaCommande) return proprietaire("Premier achat chez ce fournisseur : validation par un propriétaire.");
+  const sansPrix = lignes.filter((l) => l.prixEstime === null);
+  if (sansPrix.length > 0) return proprietaire(`Prix inconnu (${sansPrix.map((l) => l.nom).join(", ")}) : montant non vérifiable, validation par un propriétaire.`);
+  const seuil = nombreDepuis(await chargerParametres(), "seuil_validation_manager");
+  const montant = Number(c.montantEstime ?? 0);
+  if (montant > seuil) return proprietaire(`Grosse commande : ${fmtDH(montant)} HT, au-delà de ${fmtDH(seuil)} : validation par un propriétaire.`);
+  return { role: "manager", motif: `Renouvellement d'emballages (${fmtDH(montant)} HT, jusqu'à ${fmtDH(seuil)}) : la manager valide.` };
+}
+
+/** La manager valide les commandes de son niveau ; un propriétaire valide toutes les commandes. */
+export function peutValiderCommande(role: Role, c: { statut: string; validationRole: Role | null }): boolean {
+  if (c.statut !== "en_attente_validation") return false;
+  if (role === "proprietaire") return true;
+  return role === "manager" && c.validationRole === "manager";
+}
+
 /** Passe un brouillon à « prête » ou, si le fournisseur l'exige, « en attente de validation ». */
-export async function preparerCommande(acteur: Acteur, commandeId: number): Promise<StatutCommande> {
+export async function preparerCommande(acteur: Acteur, commandeId: number): Promise<{ statut: StatutCommande; validation: NiveauValidation | null }> {
   const c = await exigerModifiable(commandeId);
   const [f] = await db.select().from(schema.fournisseurs).where(eq(schema.fournisseurs.id, c.fournisseurId));
   const lignes = await db.select().from(schema.commandeLignes).where(and(eq(schema.commandeLignes.commandeId, commandeId), ne(schema.commandeLignes.qteCommandee, "0")));
   if (lignes.length === 0) throw new Error("La commande n'a aucune ligne.");
   await recalculerMontant(db, commandeId);
   const statut: StatutCommande = f.validationRequise ? "en_attente_validation" : "prete";
-  await db.update(schema.commandes).set({ statut, soumiseLe: new Date(), modifieLe: new Date() }).where(eq(schema.commandes.id, commandeId));
-  if (statut === "en_attente_validation") {
+  const validation = statut === "en_attente_validation" ? await niveauValidation(commandeId) : null;
+  await db
+    .update(schema.commandes)
+    .set({ statut, soumiseLe: new Date(), modifieLe: new Date(), validationRole: validation?.role ?? null, motifValidation: validation?.motif ?? null })
+    .where(eq(schema.commandes.id, commandeId));
+  if (validation) {
     const vue = await commandeVue(commandeId);
+    await cloreAlertesParCle(`commande_valider:${commandeId}`, "Soumise de nouveau");
     await creerAlerte({
       type: "commande_a_valider",
       niveau: "a_traiter",
       titre: `Commande à valider : ${f.nom}`,
-      detail: `${lignes.length} ligne(s), montant estimé ${Number(vue?.commande.montantEstime ?? 0).toFixed(0)} DH${(vue?.haussesPrix.length ?? 0) > 0 ? `, ${vue!.haussesPrix.length} hausse(s) de prix` : ""}`,
+      detail: `${lignes.length} ligne(s), montant estimé ${Number(vue?.commande.montantEstime ?? 0).toFixed(0)} DH${(vue?.haussesPrix.length ?? 0) > 0 ? `, ${vue!.haussesPrix.length} hausse(s) de prix` : ""}. ${validation.motif}`,
       objetType: "commande",
       objetId: commandeId,
-      roles: ["proprietaire"],
+      roles: [validation.role],
       cleUnique: `commande_valider:${commandeId}`,
     });
   }
-  await journaliser(acteur, "commande", "preparer", { entiteId: commandeId, apres: { statut } });
-  return statut;
+  await journaliser(acteur, "commande", "preparer", { entiteId: commandeId, apres: { statut, validation } });
+  return { statut, validation };
 }
 
-export async function validerCommande(acteur: Acteur, commandeId: number, ok: boolean, commentaire: string | null): Promise<void> {
+export async function validerCommande(acteur: Acteur, role: Role, commandeId: number, ok: boolean, commentaire: string | null): Promise<void> {
   const [c] = await db.select().from(schema.commandes).where(eq(schema.commandes.id, commandeId));
   if (!c || c.statut !== "en_attente_validation") throw new Error("Cette commande n'attend pas de validation.");
+  if (!peutValiderCommande(role, c)) throw new Error(c.motifValidation ?? "Cette commande doit être validée par un propriétaire.");
   if (!ok && !commentaire?.trim()) throw new Error("Un commentaire est demandé pour refuser.");
   await db
     .update(schema.commandes)
@@ -684,7 +759,11 @@ export async function validerCommande(acteur: Acteur, commandeId: number, ok: bo
 export async function remettreEnBrouillon(acteur: Acteur, commandeId: number): Promise<void> {
   const [c] = await db.select().from(schema.commandes).where(eq(schema.commandes.id, commandeId));
   if (!c || !["prete", "refusee", "en_attente_validation"].includes(c.statut)) return;
-  await db.update(schema.commandes).set({ statut: "brouillon", modifieLe: new Date() }).where(eq(schema.commandes.id, commandeId));
+  await db
+    .update(schema.commandes)
+    .set({ statut: "brouillon", modifieLe: new Date(), valideeParPosteId: null, valideeParPersonneId: null, valideeLe: null, validationRole: null, motifValidation: null })
+    .where(eq(schema.commandes.id, commandeId));
+  await cloreAlertesParCle(`commande_valider:${commandeId}`, "Remise en brouillon");
   await journaliser(acteur, "commande", "remettre_en_brouillon", { entiteId: commandeId, avant: { statut: c.statut } });
 }
 

@@ -2,7 +2,8 @@
  * Données de démonstration pour la recette sur téléphone (jamais en production).
  * À appeler sur une base migrée et vide : données initiales avec les codes de démonstration,
  * puis un historique réaliste (4 semaines de chiffre d'affaires, prix, comptages, une livraison
- * attendue, une commande à valider, une rupture, un écart de stock, une perte, les tâches du jour).
+ * attendue, des commandes à valider, une rupture à retirer du menu, un écart de stock, une perte,
+ * des sorties d'économat, les tâches du jour).
  * Utilisé par `npm run demo` et par le point d'accès protégé /api/demo (mode test en ligne).
  */
 import { and, eq, ne, sql } from "drizzle-orm";
@@ -15,7 +16,9 @@ import { chargerMoteur } from "@/lib/services/moteur";
 import { enregistrerPrix } from "@/lib/services/catalogue";
 import { dernierCatalogueFournisseurs, importerCatalogueFournisseurs } from "@/lib/services/catalogue-fournisseurs";
 import { ouvrirComptage, saisirLigneComptage, validerComptage } from "@/lib/services/comptages";
-import { ajouterLigneManuelle, confirmerEnvoi, genererBrouillons, preparerCommande } from "@/lib/services/commandes";
+import { ajouterLigneManuelle, confirmerEnvoi, genererBrouillons, modifierLigne, preparerCommande } from "@/lib/services/commandes";
+import { articlesASortir, enregistrerSortie } from "@/lib/services/economat";
+import { chargerParametres, nombreDepuis } from "@/lib/services/parametres";
 import { signalerRupture } from "@/lib/services/ruptures";
 import { declarerPerte } from "@/lib/services/pertes";
 import { enregistrerPrevision } from "@/lib/services/previsions";
@@ -148,16 +151,19 @@ export async function chargerDemo(log: (message: string) => void = () => undefin
 
   log("Comptages…");
   const { moteur } = await chargerMoteur();
-  const comptageDirect = async (nomFamille: string, date: string, heure: string, quantites: [number, number][], fermeture = false) => {
+  type ActeurDemo = typeof cuisine;
+  const comptageDirect = async (nomFamille: string, date: string, heure: string, quantites: [number, number][], fermeture = false, qui: ActeurDemo[] = [cuisine]) => {
     const f = await famille(nomFamille);
     const at = D.instantLocal(date, heure);
     const [c] = await db
       .insert(schema.comptages)
-      .values({ familleId: f.id, date, fermeture, posteId: cuisine.posteId, personneId: cuisine.personneId, statut: "valide", valideLe: at, modeConsommation: "estime" })
+      .values({ familleId: f.id, date, fermeture, posteId: qui[0].posteId, personneId: qui[0].personneId, statut: "valide", valideLe: at, modeConsommation: "estime" })
       .returning();
-    for (const [articleId, q] of quantites) {
-      await db.insert(schema.comptageLignes).values({ comptageId: c.id, articleId, quantiteComptee: String(q), stockTheorique: "0", ecart: String(q), saisiLe: at, personneId: cuisine.personneId });
-      await db.insert(schema.mouvementsStock).values({ articleId, nature: "comptage", quantite: String(q), stockApres: String(q), origineType: "comptage", origineId: c.id, posteId: cuisine.posteId, personneId: cuisine.personneId, at });
+    for (const [i, [articleId, q]] of quantites.entries()) {
+      // Comptage à deux : les lignes sont saisies tour à tour par l'une et l'autre.
+      const p = qui[i % qui.length];
+      await db.insert(schema.comptageLignes).values({ comptageId: c.id, articleId, quantiteComptee: String(q), stockTheorique: "0", ecart: String(q), saisiLe: at, personneId: p.personneId });
+      await db.insert(schema.mouvementsStock).values({ articleId, nature: "comptage", quantite: String(q), stockApres: String(q), origineType: "comptage", origineId: c.id, posteId: p.posteId, personneId: p.personneId, at });
     }
   };
   // Dernier mercredi : comptage hebdomadaire et mensuel, environ 10 jours de besoin en stock
@@ -179,8 +185,8 @@ export async function chargerDemo(log: (message: string) => void = () => undefin
       }
       lignes.push([a.id, a.estPiece ? Math.max(1, Math.round(q)) : Math.max(0.1, Math.round(q * 10) / 10)]);
     }
-    await comptageDirect(nomFamille, mercredi, "15:45", lignes);
-    log(`  comptage hebdomadaire « ${nomFamille} » : ${lignes.length} articles`);
+    await comptageDirect(nomFamille, mercredi, "15:45", lignes, false, [manager, achats]);
+    log(`  comptage hebdomadaire « ${nomFamille} » (manager et responsable achats) : ${lignes.length} articles`);
   }
   const ids = {
     viande: (await article("Viande hachée fraîche (80/20)")).id,
@@ -238,15 +244,36 @@ export async function chargerDemo(log: (message: string) => void = () => undefin
   await db.update(schema.commandes).set({ envoyeeLe: D.instantLocal(veille, "16:40") }).where(eq(schema.commandes.id, cmd));
   // Brouillons du jour calculés par le moteur (viande, épicerie…).
   await genererBrouillons(achats);
-  // Une commande d'emballages soumise à la validation des propriétaires.
-  const emb = await fournisseurDe("Boîte burger");
-  const cmdEmb = await ajouterLigneManuelle(achats, emb.id, (await article("Boîte burger")).id, 4);
-  if (await livre(emb.id, "Barquette frites")) await ajouterLigneManuelle(achats, emb.id, (await article("Barquette frites")).id, 3);
-  await preparerCommande(achats, cmdEmb);
+  // Commandes d'emballages soumises à validation : le renouvellement habituel va à la manager,
+  // une grosse commande (au-delà du seuil) aux propriétaires.
+  const seuil = nombreDepuis(await chargerParametres(), "seuil_validation_manager");
+  const commandeAuMontant = async (nomArticle: string, montantVise: number) => {
+    const f = await fournisseurDe(nomArticle);
+    const articleId = (await article(nomArticle)).id;
+    const id = await ajouterLigneManuelle(achats, f.id, articleId, 1);
+    const lignes = await db.select().from(schema.commandeLignes).where(eq(schema.commandeLignes.commandeId, id));
+    const l = lignes.find((x) => x.articleId === articleId);
+    const prixUnite = Number(l?.prixEstime ?? 0);
+    // Les autres lignes du brouillon (proposées par le moteur) comptent dans le montant.
+    const autres = lignes.filter((x) => x !== l).reduce((t, x) => t + Number(x.qteCommandee) * Number(x.prixEstime ?? 0), 0);
+    if (l && prixUnite > 0) await modifierLigne(achats, l.id, Math.max(1, Math.ceil((montantVise - autres) / prixUnite)));
+    await preparerCommande(achats, id);
+    return f.id;
+  };
+  const fEmb = await commandeAuMontant("Boîte burger", seuil * 0.5);
+  if ((await fournisseurDe("Sac papier")).id !== fEmb) await commandeAuMontant("Sac papier", seuil * 1.2);
 
   log("Rupture, perte, prévisionnel, tâches…");
   await signalerRupture(cuisine, cuisine.poste, (await article("Sauce fromage")).id, "Plus de sauce fromage pour les Cheesy Fries");
   await declarerPerte(cuisine, { articleId: (await article("Salade iceberg")).id, quantite: 0.8, motif: "perime" });
+  const aSortir = new Map((await articlesASortir()).map((a) => [a.nom, a.id]));
+  const sortie = async (destination: "cuisine" | "salle" | "menage", lignes: [string, number][]) => {
+    const l = lignes.filter(([nom]) => aSortir.has(nom)).map(([nom, quantite]) => ({ articleId: aSortir.get(nom)!, quantite }));
+    if (l.length > 0) await enregistrerSortie(manager, destination, l);
+  };
+  await sortie("cuisine", [["Gants jetables", 1], ["Boîte burger", 4], ["Barquette frites", 3]]);
+  await sortie("menage", [["Sacs poubelle", 2], ["Dégraissant", 1]]);
+  await sortie("salle", [["Serviettes", 2], ["Sac papier", 1]]);
   let samedi = D.ajouterJours(J, 1);
   while (D.jourSemaine(samedi) !== 6) samedi = D.ajouterJours(samedi, 1);
   await enregistrerPrevision(owner, samedi, 32500);

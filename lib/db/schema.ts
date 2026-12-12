@@ -656,6 +656,28 @@ export const pertes = pgTable("pertes", {
   creeLe: timestamp("cree_le", { withTimezone: true }).notNull().defaultNow().$defaultFn(maintenant),
 });
 
+/**
+ * Sorties de l'économat : la manager tient les clés et note ce qu'elle sort pour la cuisine,
+ * la salle ou le ménage (articles hors ventes : emballages, entretien, consommables...).
+ * Chaque sortie écrit un mouvement de consommation : le stock de l'économat reste à jour.
+ */
+export const sortiesEconomat = pgTable(
+  "sorties_economat",
+  {
+    id: serial("id").primaryKey(),
+    articleId: integer("article_id")
+      .notNull()
+      .references(() => articles.id),
+    quantite: numeric("quantite", { precision: 14, scale: 4 }).notNull(),
+    destination: text("destination").notNull(),
+    date: date("date").notNull(),
+    posteId: integer("poste_id").notNull(),
+    personneId: integer("personne_id").notNull(),
+    creeLe: timestamp("cree_le", { withTimezone: true }).notNull().defaultNow().$defaultFn(maintenant),
+  },
+  (t) => [index("sorties_economat_date_idx").on(t.date)],
+);
+
 export const commandes = pgTable("commandes", {
   id: serial("id").primaryKey(),
   fournisseurId: integer("fournisseur_id")
@@ -665,6 +687,9 @@ export const commandes = pgTable("commandes", {
   statut: statutCommandeEnum("statut").notNull().default("brouillon"),
   montantEstime: numeric("montant_estime", { precision: 12, scale: 2 }),
   soumiseLe: timestamp("soumise_le", { withTimezone: true }),
+  /** Rôle qui valide (manager pour un renouvellement habituel d'emballages, sinon propriétaire). */
+  validationRole: roleEnum("validation_role"),
+  motifValidation: text("motif_validation"),
   valideeParPosteId: integer("validee_par_poste_id"),
   valideeParPersonneId: integer("validee_par_personne_id"),
   valideeLe: timestamp("validee_le", { withTimezone: true }),
@@ -759,7 +784,12 @@ export const ruptures = pgTable("ruptures", {
   signaleeParPersonneId: integer("signalee_par_personne_id").notNull(),
   signaleeLe: timestamp("signalee_le", { withTimezone: true }).notNull().defaultNow().$defaultFn(maintenant),
   leveeLe: timestamp("levee_le", { withTimezone: true }),
+  leveeParPersonneId: integer("levee_par_personne_id"),
   commentaire: text("commentaire"),
+  /** Produits du menu qui utilisent l'article, à retirer de la caisse le temps de la rupture. */
+  produits: text("produits").array().notNull().default([]),
+  tacheRetraitId: integer("tache_retrait_id"),
+  tacheRemiseId: integer("tache_remise_id"),
 });
 
 export const photos = pgTable(
@@ -795,6 +825,8 @@ export const tacheModeles = pgTable("tache_modeles", {
   posteId: integer("poste_id")
     .notNull()
     .references(() => postes.id),
+  /** Tâche partagée : un second poste la voit et peut la faire (la première qui la fait la coche). */
+  posteBinomeId: integer("poste_binome_id").references(() => postes.id),
   recurrence: recurrenceEnum("recurrence").notNull().default("chaque_jour_ouvert"),
   /** Pour « jours_semaine » et « hebdomadaire » : 0 = dimanche ... 6 = samedi */
   joursSemaine: integer("jours_semaine").array().notNull().default([]),
@@ -823,6 +855,8 @@ export const taches = pgTable(
     posteId: integer("poste_id")
       .notNull()
       .references(() => postes.id),
+    /** Tâche partagée avec un second poste (voir tacheModeles.posteBinomeId). */
+    posteBinomeId: integer("poste_binome_id").references(() => postes.id),
     journee: date("journee").notNull(),
     echeance: timestamp("echeance", { withTimezone: true }).notNull(),
     delaiRemonteeMin: integer("delai_remontee_min").notNull().default(30),
@@ -854,6 +888,7 @@ export const taches = pgTable(
   },
   (t) => [
     index("taches_poste_journee_idx").on(t.posteId, t.journee),
+    index("taches_binome_journee_idx").on(t.posteBinomeId, t.journee),
     uniqueIndex("taches_modele_journee_idx").on(t.modeleId, t.journee),
   ],
 );

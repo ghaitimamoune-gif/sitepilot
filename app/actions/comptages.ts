@@ -7,7 +7,10 @@ import { acteur, sessionCourante, ErreurDroit, type Session } from "@/lib/auth/s
 import { db, schema } from "@/lib/db";
 import { ajouterLigneComptage, saisirLigneComptage, validerComptage } from "@/lib/services/comptages";
 
-/** La cuisine est comptée par le responsable cuisine (suppléante : manager), la réserve par la responsable achats. */
+/**
+ * La cuisine est comptée par le responsable cuisine (suppléante : manager) ; l'économat par la manager,
+ * qui en a les clés, avec la responsable achats.
+ */
 export async function droitComptageFamille(s: Session, familleId: number): Promise<boolean> {
   const [f] = await db.select().from(schema.familles).where(eq(schema.familles.id, familleId));
   if (!f) return false;

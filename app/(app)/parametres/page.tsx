@@ -71,8 +71,8 @@ export default async function PageParametres() {
                   </Champ>
                   <Champ label="Compté par">
                     <select name="roleCompteur" className="input" defaultValue={f.roleCompteur} disabled={!peutEcrire}>
-                      <option value="resp_cuisine">Resp. cuisine</option>
-                      <option value="resp_achats">Resp. achats</option>
+                      <option value="resp_cuisine">Cuisine (resp. cuisine)</option>
+                      <option value="resp_achats">Économat (manager et resp. achats)</option>
                     </select>
                   </Champ>
                   <Champ label="Jours de sécurité">
@@ -91,7 +91,7 @@ export default async function PageParametres() {
                       <select name="rythme" className="input" defaultValue="hebdomadaire"><option value="quotidien">Quotidien</option><option value="hebdomadaire">Hebdomadaire</option><option value="mensuel">Mensuel</option></select>
                     </Champ>
                     <Champ label="Compté par">
-                      <select name="roleCompteur" className="input" defaultValue="resp_achats"><option value="resp_cuisine">Resp. cuisine</option><option value="resp_achats">Resp. achats</option></select>
+                      <select name="roleCompteur" className="input" defaultValue="resp_achats"><option value="resp_cuisine">Cuisine (resp. cuisine)</option><option value="resp_achats">Économat (manager et resp. achats)</option></select>
                     </Champ>
                     <Champ label="Jours de sécurité"><input name="joursSecurite" className="input" inputMode="numeric" defaultValue={6} /></Champ>
                   </div>

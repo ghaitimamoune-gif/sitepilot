@@ -60,7 +60,16 @@ export default async function PagePilotage() {
             <ul className="divide-rows">
               {aValider.map((c) => (
                 <li key={c.c.id}>
-                  <Ligne href={`/commandes/${c.c.id}`} gauche={<span className="font-medium">{c.fournisseur}</span>} droite={<span className="text-sm">{fmtDH(c.c.montantEstime)}</span>} />
+                  <Ligne
+                    href={`/commandes/${c.c.id}`}
+                    gauche={
+                      <>
+                        <span className="font-medium">{c.fournisseur}</span>
+                        {c.c.validationRole === "manager" && <span className="block text-xs text-muted">emballages habituels : la manager peut valider</span>}
+                      </>
+                    }
+                    droite={<span className="text-sm">{fmtDH(c.c.montantEstime)}</span>}
+                  />
                 </li>
               ))}
             </ul>

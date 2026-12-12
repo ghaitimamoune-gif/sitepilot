@@ -4,7 +4,7 @@ import type { ResultatAction } from "@/components/ui/BoutonAction";
 import { acteur, actionAvecDroit } from "@/lib/auth/session";
 import { parseNombre } from "@/lib/format";
 import { declarerPerte, type MotifPerte } from "@/lib/services/pertes";
-import { signalerRupture } from "@/lib/services/ruptures";
+import { signalerRupture, terminerRupture } from "@/lib/services/ruptures";
 
 function erreur(e: unknown): ResultatAction {
   return { ok: false, erreur: e instanceof Error ? e.message : "Erreur." };
@@ -13,8 +13,25 @@ function erreur(e: unknown): ResultatAction {
 export async function actionSignalerRupture(articleId: number, commentaire: string | null): Promise<ResultatAction> {
   try {
     const s = await actionAvecDroit("rupture:signaler");
-    await signalerRupture(acteur(s), s.poste, articleId, commentaire);
-    return { ok: true, message: "Rupture signalée : alerte envoyée, ligne de commande prioritaire créée." };
+    const { produits } = await signalerRupture(acteur(s), s.poste, articleId, commentaire);
+    return {
+      ok: true,
+      message:
+        produits.length > 0
+          ? `Rupture signalée. La responsable achats et la manager doivent retirer du menu : ${produits.join(", ")}.`
+          : "Rupture signalée : alerte envoyée à la responsable achats, à la manager et aux propriétaires.",
+    };
+  } catch (e) {
+    return erreur(e);
+  }
+}
+
+/** Fin de rupture à la main (préparation refaite, achat de dépannage...). */
+export async function actionTerminerRupture(ruptureId: number): Promise<ResultatAction> {
+  try {
+    const s = await actionAvecDroit("rupture:signaler");
+    await terminerRupture(acteur(s), ruptureId);
+    return { ok: true, message: "Rupture terminée." };
   } catch (e) {
     return erreur(e);
   }

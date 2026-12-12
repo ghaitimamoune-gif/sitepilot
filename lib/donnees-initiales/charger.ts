@@ -222,10 +222,13 @@ export async function chargerDonneesInitiales(db: Db, log: (m: string) => void =
       .from(schema.tacheModeles)
       .where(and(eq(schema.tacheModeles.titre, t.titre), eq(schema.tacheModeles.posteId, pid)));
     if (existant) continue;
+    const binome = t.binome ? posteId.get(t.binome) : null;
+    if (t.binome && !binome) throw new Error(`Poste inconnu : ${t.binome}`);
     await db.insert(schema.tacheModeles).values({
       titre: t.titre,
       consigne: t.consigne ?? null,
       posteId: pid,
+      posteBinomeId: binome ?? null,
       recurrence: t.recurrence,
       joursSemaine: t.joursSemaine ?? [],
       heureCibleSemaine: t.heureSemaine,

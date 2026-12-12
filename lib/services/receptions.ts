@@ -507,7 +507,7 @@ export async function validerReception(acteur: Acteur, receptionId: number): Pro
           note: fournisseur?.nom ?? null,
           at: maintenant,
         });
-        await leverRupture(l.articleId, tx);
+        await leverRupture(l.articleId, tx, "Article réceptionné", acteur);
       }
       await enregistrerPrixDepuisReception(tx, acteur, r, l);
     }

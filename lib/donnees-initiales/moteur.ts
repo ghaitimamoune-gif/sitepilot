@@ -32,9 +32,10 @@ export const FAMILLES_COMPTAGE: {
   joursSecurite: number;
 }[] = [
   { nom: "Frais et préparations maison", rythme: "quotidien", role: "resp_cuisine", joursSecurite: 1 },
-  { nom: "Épicerie et crémerie", rythme: "hebdomadaire", role: "resp_cuisine", joursSecurite: 6 },
-  { nom: "Surgelés", rythme: "hebdomadaire", role: "resp_cuisine", joursSecurite: 6 },
-  { nom: "Huile de friture", rythme: "hebdomadaire", role: "resp_cuisine", joursSecurite: 6 },
+  // Économat : la manager tient les clés et compte avec la responsable achats (rôle « réserve »).
+  { nom: "Épicerie et crémerie", rythme: "hebdomadaire", role: "resp_achats", joursSecurite: 6 },
+  { nom: "Surgelés", rythme: "hebdomadaire", role: "resp_achats", joursSecurite: 6 },
+  { nom: "Huile de friture", rythme: "hebdomadaire", role: "resp_achats", joursSecurite: 6 },
   { nom: "Emballages et stickers", rythme: "hebdomadaire", role: "resp_achats", joursSecurite: 6 },
   { nom: "Consommables de salle", rythme: "hebdomadaire", role: "resp_achats", joursSecurite: 6 },
   { nom: "Entretien et hygiène", rythme: "hebdomadaire", role: "resp_achats", joursSecurite: 6 },

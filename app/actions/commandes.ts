@@ -1,7 +1,8 @@
 "use server";
 
 import type { ResultatAction } from "@/components/ui/BoutonAction";
-import { acteur, actionAvecDroit } from "@/lib/auth/session";
+import { aLeDroit } from "@/lib/auth/droits";
+import { acteur, actionAvecDroit, ErreurDroit, sessionCourante } from "@/lib/auth/session";
 import { parseNombre } from "@/lib/format";
 import { creerArticleTerrain, creerFournisseurTerrain } from "@/lib/services/catalogue";
 import {
@@ -72,8 +73,11 @@ export async function actionAjouterLigne(_etat: ResultatAction | null, data: For
 export async function actionPreparer(commandeId: number): Promise<ResultatAction> {
   try {
     const s = await actionAvecDroit("commandes:ecrire");
-    const statut = await preparerCommande(acteur(s), commandeId);
-    return { ok: true, message: statut === "en_attente_validation" ? "Soumise aux propriétaires pour validation." : "Prête à envoyer." };
+    const { validation } = await preparerCommande(acteur(s), commandeId);
+    return {
+      ok: true,
+      message: !validation ? "Prête à envoyer." : validation.role === "manager" ? "Soumise à la manager pour validation." : "Soumise aux propriétaires pour validation.",
+    };
   } catch (e) {
     return erreur(e);
   }
@@ -91,8 +95,11 @@ export async function actionRemettreEnBrouillon(commandeId: number): Promise<Res
 
 export async function actionValider(commandeId: number, ok: boolean, commentaire: string | null): Promise<ResultatAction> {
   try {
-    const s = await actionAvecDroit("commandes:valider");
-    await validerCommande(acteur(s), commandeId, ok, commentaire);
+    // Propriétaire : toute commande ; manager : le renouvellement habituel d'emballages (contrôlé par le service).
+    const s = await sessionCourante();
+    if (!s) throw new ErreurDroit("Session expirée.");
+    if (!aLeDroit(s.poste.role, "commandes:valider") && !aLeDroit(s.poste.role, "commandes:valider_emballages")) throw new ErreurDroit("Votre poste ne valide pas les commandes.");
+    await validerCommande(acteur(s), s.poste.role, commandeId, ok, commentaire);
     return { ok: true };
   } catch (e) {
     return erreur(e);

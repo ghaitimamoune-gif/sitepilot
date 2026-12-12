@@ -96,6 +96,7 @@ function raison(el: Champ): string {
   if (v.valueMissing) {
     if (el instanceof HTMLSelectElement) return "à choisir";
     if (el instanceof HTMLInputElement && el.type === "checkbox") return "à cocher";
+    if (el instanceof HTMLInputElement && el.type === "radio") return "à choisir";
     if (el instanceof HTMLInputElement && el.type === "file") return "fichier à joindre";
     return "à remplir";
   }
@@ -112,9 +113,15 @@ function raison(el: Champ): string {
 /** Champs obligatoires vides ou mal remplis d'un formulaire, avec leur libellé et la raison. */
 export function champsInvalides(form: HTMLFormElement): { element: Champ; ligne: string }[] {
   const res: { element: Champ; ligne: string }[] = [];
+  const groupesVus = new Set<string>();
   for (const el of Array.from(form.elements)) {
     if (!(el instanceof HTMLInputElement || el instanceof HTMLSelectElement || el instanceof HTMLTextAreaElement)) continue;
     if (!el.willValidate || el.validity.valid) continue;
+    // Boutons radio : une seule ligne pour tout le groupe.
+    if (el instanceof HTMLInputElement && el.type === "radio") {
+      if (groupesVus.has(el.name)) continue;
+      groupesVus.add(el.name);
+    }
     res.push({ element: el, ligne: `${libelleDuChamp(el)} : ${raison(el)}` });
   }
   return res;

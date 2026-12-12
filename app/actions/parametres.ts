@@ -267,10 +267,13 @@ export async function actionModeleTache(_etat: ResultatAction | null, data: Form
         return { label, min: parseNombre(min ?? ""), max: parseNombre(max ?? ""), unite: unite || undefined };
       });
     const famille = n(data.get("familleId"));
+    const posteId = Math.round(n(data.get("posteId")) ?? 0);
+    const binome = n(data.get("posteBinomeId"));
     const valeursModele = {
       titre: t(data.get("titre")),
       consigne: t(data.get("consigne")) || null,
-      posteId: Math.round(n(data.get("posteId")) ?? 0),
+      posteId,
+      posteBinomeId: binome === null || Math.round(binome) === posteId ? null : Math.round(binome),
       recurrence: (t(data.get("recurrence")) || "chaque_jour_ouvert") as "chaque_jour_ouvert" | "jours_semaine" | "hebdomadaire" | "mensuelle",
       joursSemaine: data.getAll("joursSemaine").map(Number).filter((x) => Number.isInteger(x)),
       jourDuMois: n(data.get("jourDuMois")) === null ? null : Math.round(n(data.get("jourDuMois"))!),

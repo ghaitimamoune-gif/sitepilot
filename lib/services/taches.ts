@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, gte, inArray, lt, lte, ne, or, sql as dsql } from "drizzle-orm";
+import { and, asc, desc, eq, gte, inArray, isNull, lt, lte, ne, or, sql as dsql } from "drizzle-orm";
 import { db, schema, type Tx } from "@/lib/db";
 import {
   ajouterJours,
@@ -76,6 +76,7 @@ export async function genererTachesDuJour(date: ISODate = journeeExploitation())
       .values({
         modeleId: m.id,
         posteId: m.posteId,
+        posteBinomeId: m.posteBinomeId,
         journee: date,
         echeance: instantLocal(date, heure),
         delaiRemonteeMin: m.delaiRemonteeMin,
@@ -103,12 +104,38 @@ export async function genererTachesDuJour(date: ISODate = journeeExploitation())
 // Lecture
 // ---------------------------------------------------------------------------
 
+/** Une tâche est à un poste s'il la porte ou si elle est partagée avec lui. */
+function duPoste(posteId: number) {
+  return or(eq(schema.taches.posteId, posteId), eq(schema.taches.posteBinomeId, posteId));
+}
+
+export function estTacheDuPoste(t: { posteId: number; posteBinomeId: number | null }, posteId: number): boolean {
+  return t.posteId === posteId || t.posteBinomeId === posteId;
+}
+
 export async function tachesDuPoste(posteId: number, journee: ISODate = journeeExploitation()) {
   return db
     .select()
     .from(schema.taches)
-    .where(and(eq(schema.taches.posteId, posteId), eq(schema.taches.journee, journee), ne(schema.taches.statut, "annulee")))
+    .where(and(duPoste(posteId), eq(schema.taches.journee, journee), ne(schema.taches.statut, "annulee")))
     .orderBy(asc(schema.taches.echeance), asc(schema.taches.id));
+}
+
+/**
+ * Pour une tâche partagée, le nom de l'autre poste vu depuis le poste courant
+ * (« avec Manager », « avec Responsable achats »). Null pour une tâche d'un seul poste.
+ */
+export async function partenairesDesTaches(taches: { posteId: number; posteBinomeId: number | null }[], posteCourantId: number): Promise<Map<number, string>> {
+  const ids = new Set<number>();
+  for (const t of taches) if (t.posteBinomeId) ids.add(t.posteId === posteCourantId ? t.posteBinomeId : t.posteId);
+  if (ids.size === 0) return new Map();
+  const rows = await db.select({ id: schema.postes.id, nom: schema.postes.nom }).from(schema.postes).where(inArray(schema.postes.id, [...ids]));
+  return new Map(rows.map((r) => [r.id, r.nom]));
+}
+
+export function partenaireDe(t: { posteId: number; posteBinomeId: number | null }, posteCourantId: number, noms: Map<number, string>): string | null {
+  if (!t.posteBinomeId) return null;
+  return noms.get(t.posteId === posteCourantId ? t.posteBinomeId : t.posteId) ?? null;
 }
 
 export async function tache(id: number): Promise<Tache | null> {
@@ -148,6 +175,7 @@ export async function tachesDeLEquipe(acteur: PosteMinimal, journee: ISODate = j
         or(eq(schema.taches.journee, journee), inArray(schema.taches.statut, ["en_retard", "bloquee", "faite"])),
         ne(schema.taches.statut, "annulee"),
         gte(schema.taches.journee, ajouterJours(journee, -7)),
+        or(isNull(schema.taches.posteBinomeId), ne(schema.taches.posteBinomeId, acteur.id)),
       ),
     )
     .orderBy(asc(schema.taches.echeance));
@@ -175,7 +203,7 @@ export async function tachesRemonteesPour(role: Role, journee: ISODate = journee
 
 async function exigerTacheDuPoste(tacheId: number, posteId: number): Promise<Tache> {
   const t = await tache(tacheId);
-  if (!t || t.posteId !== posteId) throw new Error("Cette tâche n'appartient pas à votre poste.");
+  if (!t || !estTacheDuPoste(t, posteId)) throw new Error("Cette tâche n'appartient pas à votre poste.");
   return t;
 }
 
@@ -277,7 +305,7 @@ export async function validerTacheLiee(acteur: Acteur, ecran: string, familleId?
     .from(schema.taches)
     .where(
       and(
-        eq(schema.taches.posteId, acteur.posteId!),
+        duPoste(acteur.posteId!),
         eq(schema.taches.journee, journee),
         eq(schema.taches.ecranLie, ecranLie as (typeof schema.ecranLieEnum.enumValues)[number]),
         inArray(schema.taches.statut, STATUTS_OUVERTS),
@@ -368,6 +396,59 @@ export async function creerTachePonctuelle(acteur: Acteur, acteurPoste: PosteMin
     .returning({ id: schema.taches.id });
   await journaliser(acteur, "tache", "creer", { entiteId: t.id, apres: { posteId: n.posteId, titre: n.titre }, tx });
   return t.id;
+}
+
+export interface TacheSysteme {
+  posteId: number;
+  posteBinomeId?: number | null;
+  titre: string;
+  consigne?: string | null;
+  points?: string[];
+  structurante?: boolean;
+  delaiRemonteeMin?: number;
+  creeParPosteId?: number | null;
+  creeParPersonneId?: number | null;
+}
+
+/**
+ * Tâche ponctuelle déclenchée par un événement (une rupture, par exemple), à faire tout de suite.
+ * Pas de contrôle de périmètre : la personne qui signale n'encadre pas forcément le poste destinataire.
+ */
+export async function creerTacheSysteme(n: TacheSysteme, tx?: Tx): Promise<number> {
+  const ex = tx ?? db;
+  const points = n.points ?? [];
+  const [t] = await ex
+    .insert(schema.taches)
+    .values({
+      posteId: n.posteId,
+      posteBinomeId: n.posteBinomeId ?? null,
+      journee: journeeExploitation(),
+      echeance: new Date(),
+      delaiRemonteeMin: n.delaiRemonteeMin ?? 15,
+      titre: n.titre,
+      consigne: n.consigne ?? null,
+      points,
+      pointsCoches: points.map(() => false),
+      preuve: "aucune",
+      photosMin: 0,
+      structurante: n.structurante ?? false,
+      ponctuelle: true,
+      creeParPosteId: n.creeParPosteId ?? null,
+      creeParPersonneId: n.creeParPersonneId ?? null,
+    })
+    .returning({ id: schema.taches.id });
+  return t.id;
+}
+
+/** Premier poste actif d'un rôle (le poste de la responsable achats, de la manager...). */
+export async function posteDuRole(role: Role, ex: Tx | typeof db = db): Promise<number | null> {
+  const [p] = await ex
+    .select({ id: schema.postes.id })
+    .from(schema.postes)
+    .where(and(eq(schema.postes.role, role), eq(schema.postes.actif, true)))
+    .orderBy(asc(schema.postes.ordre), asc(schema.postes.id))
+    .limit(1);
+  return p?.id ?? null;
 }
 
 /** Seul le créateur d'une tâche ponctuelle, ou un propriétaire, l'annule. */

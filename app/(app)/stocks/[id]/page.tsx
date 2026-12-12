@@ -67,7 +67,7 @@ export default async function PageArticle({ params }: { params: Promise<{ id: st
           <Chiffre libelle="Besoin du jour" valeur={besoinJour === null ? "—" : `${fmtNombre(besoinJour, 1)} ${a.uniteComptage}`} />
         )}
       </div>
-      {aLeDroit(s.poste.role, "rupture:signaler") && !ruptures.has(a.id) && a.nature !== "preparation" && (
+      {aLeDroit(s.poste.role, "rupture:signaler") && !ruptures.has(a.id) && (a.nature !== "preparation" || a.partAvance !== null) && (
         <div className="mb-4">
           <BoutonRupture articleId={a.id} structurant={a.structurant} />
         </div>

@@ -43,6 +43,13 @@
       "when": 1796749557567,
       "tag": "0005_catalogues_fournisseurs",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1797069448572,
+      "tag": "0006_economat_partage_menu",
+      "breakpoints": true
     }
   ]
 }

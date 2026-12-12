@@ -116,7 +116,7 @@ describe.skipIf(!disponible)("cycle complet comptage, commande, réception", () 
     const vue = (await commandeVue(c.id))!;
     qteViande = vue.lignes.find((l) => l.articleId === viande)!.qteCommandee;
     expect(qteViande).toBeGreaterThan(0);
-    expect(await preparerCommande(achats, c.id)).toBe("prete");
+    expect((await preparerCommande(achats, c.id)).statut).toBe("prete");
     const m = await messageWhatsApp(c.id, "Salma");
     expect(m.url).toMatch(/^https:\/\/wa\.me\/212612345678\?text=/);
     expect(m.texte).toContain("Bonjour Si Ahmed");
@@ -144,11 +144,15 @@ describe.skipIf(!disponible)("cycle complet comptage, commande, réception", () 
     // Une ligne ajoutée à la main reprend le dernier prix connu : le montant estimé n'est pas nul.
     const [cmd] = await db.select().from(schema.commandes).where(eq(schema.commandes.id, id));
     expect(Number(cmd.montantEstime)).toBeCloseTo(900, 6);
-    expect(await preparerCommande(achats, id)).toBe("en_attente_validation");
+    // Fournisseur de départ « à vérifier » : c'est un nouveau fournisseur, un propriétaire valide.
+    const { statut, validation } = await preparerCommande(achats, id);
+    expect(statut).toBe("en_attente_validation");
+    expect(validation?.role).toBe("proprietaire");
     const alertes = await db.select().from(schema.alertes).where(eq(schema.alertes.type, "commande_a_valider"));
     expect(alertes.some((a) => a.objetId === id && a.roles.includes("proprietaire"))).toBe(true);
-    await expect(validerCommande(owner, id, false, null)).rejects.toThrow(/commentaire/);
-    await validerCommande(owner, id, true, null);
+    await expect(validerCommande(manager, "manager", id, true, null)).rejects.toThrow(/propriétaire/);
+    await expect(validerCommande(owner, "proprietaire", id, false, null)).rejects.toThrow(/commentaire/);
+    await validerCommande(owner, "proprietaire", id, true, null);
     const [c] = await db.select().from(schema.commandes).where(eq(schema.commandes.id, id));
     expect(c.statut).toBe("prete");
   });

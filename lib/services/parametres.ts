@@ -21,6 +21,7 @@ export const PARAMETRES_DEFAUT = {
   seuil_ecart_stock_estime: { valeur: "0.10", libelle: "Écart de stock qui alerte quand la consommation est estimée depuis le CA" },
   seuil_hausse_prix: { valeur: "0.03", libelle: "Hausse de prix d'un article structurant qui alerte" },
   prix_a_reverifier_jours: { valeur: "30", libelle: "Âge d'un prix au-delà duquel il est « à revérifier » (jours)" },
+  seuil_validation_manager: { valeur: "5000", libelle: "Commande d'emballages habituelle : montant HT jusqu'auquel la manager valide (DH) ; au-delà, un propriétaire" },
   cout_matiere_cible: { valeur: "0.30", libelle: "Cible du coût matière (part du CA)" },
   cout_matiere_alerte_points: { valeur: "0.02", libelle: "Points au-dessus de la cible : avertissement" },
   cout_matiere_critique_points: { valeur: "0.04", libelle: "Points au-dessus de la cible : critique" },

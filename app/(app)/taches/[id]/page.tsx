@@ -9,7 +9,7 @@ import { db, schema } from "@/lib/db";
 import { dateLongue, heureLocale, instantCourt } from "@/lib/dates";
 import { chargerParametres, nombreDepuis } from "@/lib/services/parametres";
 import { photosDe } from "@/lib/services/photos";
-import { LIBELLE_STATUT, tache as chargerTache } from "@/lib/services/taches";
+import { estTacheDuPoste, LIBELLE_STATUT, tache as chargerTache } from "@/lib/services/taches";
 import { TEINTE_STATUT } from "@/components/taches/CarteTache";
 
 export default async function PageTache({ params }: { params: Promise<{ id: string }> }) {
@@ -18,7 +18,9 @@ export default async function PageTache({ params }: { params: Promise<{ id: stri
   const t = await chargerTache(Number(id));
   if (!t) notFound();
   const [poste] = await db.select().from(schema.postes).where(eq(schema.postes.id, t.posteId));
-  const estLeMien = t.posteId === s.poste.id;
+  const [binome] = t.posteBinomeId ? await db.select().from(schema.postes).where(eq(schema.postes.id, t.posteBinomeId)) : [];
+  // Tâche partagée : les deux postes la voient et l'une ou l'autre la fait.
+  const estLeMien = estTacheDuPoste(t, s.poste.id);
   const dansMonPerimetre = poste ? dansPerimetre(s.poste, { id: poste.id, role: poste.role, zone: poste.zone, posteSuperieurId: poste.posteSuperieurId }) : false;
   const estProprietaire = s.poste.role === "proprietaire";
   if (!estLeMien && !dansMonPerimetre && !estProprietaire && s.poste.role !== "manager") notFound();
@@ -42,7 +44,8 @@ export default async function PageTache({ params }: { params: Promise<{ id: stri
         retour={estLeMien ? "/taches" : "/equipe"}
         sousTitre={
           <>
-            {poste?.nom} · {dateLongue(t.journee)} à {heureLocale(t.echeance)} · <Badge teinte={TEINTE_STATUT[t.statut]}>{LIBELLE_STATUT[t.statut]}</Badge>
+            {poste?.nom}
+            {binome ? ` ou ${binome.nom}` : ""} · {dateLongue(t.journee)} à {heureLocale(t.echeance)} · <Badge teinte={TEINTE_STATUT[t.statut]}>{LIBELLE_STATUT[t.statut]}</Badge>
             {t.structurante && <> · <Badge teinte="brand">structurante</Badge></>}
           </>
         }

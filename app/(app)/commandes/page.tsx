@@ -5,7 +5,7 @@ import { aLeDroit } from "@/lib/auth/droits";
 import { exigerDroit } from "@/lib/auth/session";
 import { dateCourte, heureLocale } from "@/lib/dates";
 import { fmtDH } from "@/lib/format";
-import { articlesJamaisComptes, calculerPropositions, complementsApresEnvoi, listerCommandes, LIBELLE_STATUT_COMMANDE, type StatutCommande } from "@/lib/services/commandes";
+import { articlesJamaisComptes, calculerPropositions, complementsApresEnvoi, listerCommandes, LIBELLE_STATUT_COMMANDE, peutValiderCommande, type StatutCommande } from "@/lib/services/commandes";
 
 const TEINTE: Record<StatutCommande, Teinte> = {
   brouillon: "neutre",
@@ -21,7 +21,6 @@ const TEINTE: Record<StatutCommande, Teinte> = {
 export default async function PageCommandes() {
   const s = await exigerDroit("commandes:lire");
   const peutEcrire = aLeDroit(s.poste.role, "commandes:ecrire");
-  const peutValider = aLeDroit(s.poste.role, "commandes:valider");
   const [propositions, commandes, complements, jamaisComptes] = await Promise.all([
     peutEcrire ? calculerPropositions() : Promise.resolve([]),
     listerCommandes(undefined, 60),
@@ -30,7 +29,7 @@ export default async function PageCommandes() {
   ]);
   const actives = commandes.filter((c) => !["cloturee", "recue"].includes(c.c.statut));
   const terminees = commandes.filter((c) => ["cloturee", "recue"].includes(c.c.statut)).slice(0, 15);
-  const aValider = actives.filter((c) => c.c.statut === "en_attente_validation");
+  const aValider = actives.filter((c) => peutValiderCommande(s.poste.role, c.c));
   const nbLignesProposees = propositions.reduce((n, g) => n + g.lignes.length, 0);
   const maintenant = heureLocale();
   return (
@@ -41,10 +40,20 @@ export default async function PageCommandes() {
         action={peutEcrire ? <Link href="/fournisseurs/nouveau?retour=/commandes" className="btn-ghost btn-sm">+ Fournisseur</Link> : undefined}
       />
       <div className="flex flex-col gap-4">
-        {peutValider && aValider.length > 0 && (
+        {aValider.length > 0 && (
           <Carte titre="À valider" className="border-sky-300">
             {aValider.map((c) => (
-              <Ligne key={c.c.id} href={`/commandes/${c.c.id}`} gauche={<span className="font-medium">{c.fournisseur}</span>} droite={<span className="text-sm">{fmtDH(c.c.montantEstime)}</span>} />
+              <Ligne
+                key={c.c.id}
+                href={`/commandes/${c.c.id}`}
+                gauche={
+                  <>
+                    <span className="font-medium">{c.fournisseur}</span>
+                    {c.c.validationRole === "manager" && <span className="block text-xs text-muted">renouvellement d&apos;emballages : la manager peut valider</span>}
+                  </>
+                }
+                droite={<span className="text-sm">{fmtDH(c.c.montantEstime)}</span>}
+              />
             ))}
           </Carte>
         )}

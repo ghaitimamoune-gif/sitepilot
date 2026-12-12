@@ -11,6 +11,7 @@ export interface ModeleVue {
   titre: string;
   consigne: string | null;
   posteId: number;
+  posteBinomeId: number | null;
   recurrence: string;
   joursSemaine: number[];
   jourDuMois: number | null;
@@ -30,7 +31,7 @@ export interface ModeleVue {
 const JOURS = ["Dim", "Lun", "Mar", "Mer", "Jeu", "Ven", "Sam"];
 const RECURRENCE: Record<string, string> = { chaque_jour_ouvert: "chaque jour ouvert", jours_semaine: "certains jours", hebdomadaire: "hebdomadaire", mensuelle: "mensuelle" };
 
-const VIDE: ModeleVue = { id: null, titre: "", consigne: null, posteId: 0, recurrence: "chaque_jour_ouvert", joursSemaine: [], jourDuMois: null, heureCibleSemaine: "09:00", heureCibleWeekend: "10:00", delaiRemonteeMin: 30, points: [], preuve: "aucune", photosMin: 1, valeurs: [], structurante: false, ecranLie: null, familleId: null, actif: true };
+const VIDE: ModeleVue = { id: null, titre: "", consigne: null, posteId: 0, posteBinomeId: null, recurrence: "chaque_jour_ouvert", joursSemaine: [], jourDuMois: null, heureCibleSemaine: "09:00", heureCibleWeekend: "10:00", delaiRemonteeMin: 30, points: [], preuve: "aucune", photosMin: 1, valeurs: [], structurante: false, ecranLie: null, familleId: null, actif: true };
 
 export function ModelesTaches({ modeles, postes, familles, peutEcrire }: { modeles: ModeleVue[]; postes: { id: number; nom: string }[]; familles: { id: number; nom: string }[]; peutEcrire: boolean }) {
   const [ouvert, setOuvert] = useState<number | "nouveau" | null>(null);
@@ -52,6 +53,12 @@ export function ModelesTaches({ modeles, postes, familles, peutEcrire }: { model
           </select>
         </Champ>
       </div>
+      <Champ label="Partagée avec (facultatif)" aide="Le second poste voit aussi la tâche ; la première personne qui la fait la coche.">
+        <select name="posteBinomeId" className="input" defaultValue={m.posteBinomeId ?? ""} disabled={!peutEcrire}>
+          <option value="">— personne —</option>
+          {postes.map((p) => <option key={p.id} value={p.id}>{p.nom}</option>)}
+        </select>
+      </Champ>
       <div>
         <span className="label">Jours (certains jours / hebdomadaire)</span>
         <div className="flex flex-wrap gap-1">
@@ -120,7 +127,7 @@ export function ModelesTaches({ modeles, postes, familles, peutEcrire }: { model
             <span>
               <span className="font-semibold">{m.titre}</span>
               <span className="block text-xs text-muted">
-                {nomPoste.get(m.posteId)} · {RECURRENCE[m.recurrence]} {m.joursSemaine.length > 0 ? `(${m.joursSemaine.map((j) => JOURS[j]).join(", ")})` : ""} · {m.heureCibleSemaine} / {m.heureCibleWeekend} · {m.preuve}
+                {nomPoste.get(m.posteId)}{m.posteBinomeId ? ` + ${nomPoste.get(m.posteBinomeId)}` : ""} · {RECURRENCE[m.recurrence]} {m.joursSemaine.length > 0 ? `(${m.joursSemaine.map((j) => JOURS[j]).join(", ")})` : ""} · {m.heureCibleSemaine} / {m.heureCibleWeekend} · {m.preuve}
                 {m.ecranLie ? ` · écran ${m.ecranLie}` : ""}
               </span>
             </span>
