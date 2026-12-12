@@ -42,7 +42,7 @@ describe.skipIf(!disponible)("installation et invitations", () => {
 
   it("en production, aucun poste n'a de code connu", async () => {
     const postes = await db.select().from(schema.postes);
-    expect(postes.length).toBe(17);
+    expect(postes.length).toBe(16);
     expect(postes.every((p) => !pinDefini(p.pinHash))).toBe(true);
     // Les codes de démonstration ne fonctionnent pas.
     expect(await verifierPinHash("444444", (await poste("Propriétaire — Mamoune")).pinHash)).toBe(false);

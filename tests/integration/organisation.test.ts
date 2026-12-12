@@ -8,15 +8,27 @@
  */
 import { and, eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { aLeDroit } from "@/lib/auth/droits";
+import { aLeDroit, peutNoterPassage } from "@/lib/auth/droits";
 import { db, schema } from "@/lib/db";
 import { ouvrirComptage, saisirLigneComptage, validerComptage } from "@/lib/services/comptages";
 import { ajouterLigneManuelle, modifierLigne, niveauValidation, preparerCommande, validerCommande } from "@/lib/services/commandes";
 import { enregistrerPrix } from "@/lib/services/catalogue";
 import { articlesASortir, enregistrerSortie } from "@/lib/services/economat";
 import { leverRupture, produitsDuMenuImpactes, rupturesOuvertes, signalerRupture, terminerRupture } from "@/lib/services/ruptures";
+import { bilanSanitaires, etatSanitaires, ligneRapportSanitaires, noterPassage, serviceDuJour } from "@/lib/services/sanitaires";
+import { niveauPassage } from "@/lib/sanitaires";
 import { stocksTheoriques } from "@/lib/services/stock";
-import { cocherPoint, genererTachesDuJour, tache, tachesDeLEquipe, tachesDuPoste, terminerTache } from "@/lib/services/taches";
+import {
+  cocherPoint,
+  creerTachePonctuelle,
+  genererTachesDuJour,
+  remonterTachesEnRetard,
+  tache,
+  tachesDeLEquipe,
+  tachesDuPoste,
+  tachesRemonteesPour,
+  terminerTache,
+} from "@/lib/services/taches";
 import { acteurPour, baseDisponible, idArticle, idFamille, idFournisseur, maintenant, reinitialiserBase, type ActeurTest } from "./base";
 
 const disponible = await baseDisponible();
@@ -86,14 +98,25 @@ describe.skipIf(!disponible)("organisation : salle, machine à glace, économat,
 
   it("la manager a les tâches de salle, la responsable achats la caisse", async () => {
     const pourManager = await titres(manager.posteId, MARDI);
-    expect(pourManager).toEqual(
-      expect.arrayContaining(["Ouverture salle : propreté, ambiance, consommables", "Sanitaires clients : passage du midi", "Sanitaires clients : passage du soir", "Fermeture salle : contrôle final"]),
-    );
+    expect(pourManager).toEqual(expect.arrayContaining(["Ouverture salle : propreté, ambiance, consommables", "Fermeture salle : contrôle final"]));
+    // Les sanitaires clients se notent à chaque passage, pas à heure fixe.
+    expect(pourManager.some((t) => t.startsWith("Sanitaires clients"))).toBe(false);
     const ouverture = (await tachesDuPoste(manager.posteId, MARDI)).find((t) => t.titre.startsWith("Ouverture salle"))!;
     expect(ouverture.preuve).toBe("photos");
     expect(await titres(achats.posteId, MARDI)).toContain("Ouverture de la caisse : fonds compté, caisse et terminal testés");
-    const salle = await acteurPour("Responsable salle", "Sara");
-    expect(await titres(salle.posteId, MARDI)).not.toContain("Ouverture salle : propreté, ambiance, consommables");
+  });
+
+  it("pas de responsable salle : le serveur et le ménage dépendent de la manager, leurs retards remontent à elle", async () => {
+    expect(await db.select().from(schema.postes).where(eq(schema.postes.nom, "Responsable salle"))).toEqual([]);
+    const serveur = await acteurPour("Serveur", "Karim");
+    const menage = await acteurPour("Ménage et débarrassage", "Aïcha");
+    const [fiche] = await db.select().from(schema.postes).where(eq(schema.postes.id, menage.posteId));
+    expect(fiche.posteSuperieurId).toBe(manager.posteId);
+    const id = await creerTachePonctuelle(manager, manager.poste, { posteId: serveur.posteId, titre: "Recharger les serviettes", heure: "08:30", preuve: "aucune", delaiRemonteeMin: 15 });
+    await remonterTachesEnRetard(new Date());
+    expect((await tache(id))?.statut).toBe("en_retard");
+    expect((await tachesRemonteesPour("manager", MARDI)).map((t) => t.id)).toContain(id);
+    expect((await tachesDeLEquipe(manager.poste, MARDI)).postes.map((p) => p.id)).toEqual(expect.arrayContaining([serveur.posteId, menage.posteId]));
   });
 
   it("l'économat se compte à deux : la tâche partagée se coche quand l'une valide le comptage", async () => {
@@ -223,5 +246,40 @@ describe.skipIf(!disponible)("organisation : salle, machine à glace, économat,
     // Une commande qui contient de la nourriture reste aux propriétaires.
     const melange = await ajouterLigneManuelle(achats, emballages, await idArticle("Mayonnaise"), 1);
     expect((await niveauValidation(melange)).role).toBe("proprietaire");
+  });
+
+  it("sanitaires clients : un passage par appui, l'indicateur suit l'intervalle de 15 min pendant le service", async () => {
+    const JEUDI = "2026-12-10";
+    const menage = await acteurPour("Ménage et débarrassage", "Aïcha");
+    const grill = await acteurPour("Grill et montage", "Hamza");
+    expect(peutNoterPassage(menage.poste)).toBe(true);
+    expect(peutNoterPassage(manager.poste)).toBe(true);
+    expect(peutNoterPassage(grill.poste)).toBe(false);
+    const service = (await serviceDuJour(JEUDI))!;
+    expect(service.debut.toISOString()).toBe("2026-12-10T12:30:00.000Z");
+    expect(service.fin.toISOString()).toBe("2026-12-10T22:30:00.000Z");
+    // Lundi : fermé, rien à suivre.
+    expect(await serviceDuJour("2026-12-07")).toBeNull();
+    expect(await bilanSanitaires("2026-12-07")).toBeNull();
+
+    maintenant(`${JEUDI}T12:00:00Z`);
+    expect(niveauPassage(await etatSanitaires(JEUDI), new Date()).niveau).toBe("avant_service");
+    maintenant(`${JEUDI}T12:40:00Z`);
+    expect(await noterPassage(menage)).toEqual({ doublon: false });
+    maintenant(`${JEUDI}T12:40:30Z`);
+    expect(await noterPassage(manager)).toEqual({ doublon: true });
+    const etat = await etatSanitaires(JEUDI);
+    expect(etat.nombre).toBe(1);
+    expect(etat.dernier?.prenom).toBe("Aïcha");
+    expect(niveauPassage(etat, new Date(`${JEUDI}T12:50:00Z`))).toEqual({ niveau: "ok", depuisMin: 10 });
+    expect(niveauPassage(etat, new Date(`${JEUDI}T13:00:00Z`)).niveau).toBe("a_faire");
+    expect(niveauPassage(etat, new Date(`${JEUDI}T13:15:00Z`))).toEqual({ niveau: "retard", depuisMin: 35 });
+    maintenant(`${JEUDI}T13:15:00Z`);
+    expect(await noterPassage(manager)).toEqual({ doublon: false });
+    // Après le service : bilan, avec le plus long écart (du dernier passage à la fin du service).
+    maintenant(`${JEUDI}T23:00:00Z`);
+    expect(niveauPassage(await etatSanitaires(JEUDI), new Date()).niveau).toBe("apres_service");
+    expect(await bilanSanitaires(JEUDI)).toEqual({ nombre: 2, plusLongEcartMin: 555, intervalleMin: 15 });
+    expect(await ligneRapportSanitaires(JEUDI)).toBe("Sanitaires clients : 2 passages, plus long écart 555 min (objectif 15 min)");
   });
 });

@@ -12,6 +12,7 @@ import { chargerCalendrier } from "@/lib/services/calendrier";
 import { chiffresDeLaVeille } from "@/lib/services/cloture";
 import { listerCommandes } from "@/lib/services/commandes";
 import { listerPrevisions } from "@/lib/services/previsions";
+import { bilanSanitaires } from "@/lib/services/sanitaires";
 import { serialiser } from "@/lib/vues";
 
 export default async function PagePilotage() {
@@ -19,12 +20,13 @@ export default async function PagePilotage() {
   const journee = journeeExploitation();
   const cal = await chargerCalendrier();
   const veille = cal.jourOuvertPrecedent(journee);
-  const [alertes, chiffres, aValider, previsions, postes] = await Promise.all([
+  const [alertes, chiffres, aValider, previsions, postes, sanitaires] = await Promise.all([
     alertesOuvertes({ role: s.poste.role, posteId: s.poste.id }),
     chiffresDeLaVeille(veille),
     listerCommandes(["en_attente_validation"]),
     listerPrevisions(8),
     listerPostes(false),
+    bilanSanitaires(veille),
   ]);
   const sansCode = postes.filter((x) => x.role !== "employe" && !pinDefini(x.pinHash)).length;
   const ecartCa = chiffres.realise !== null && chiffres.prevu > 0 ? (chiffres.realise - chiffres.prevu) / chiffres.prevu : null;
@@ -49,6 +51,22 @@ export default async function PagePilotage() {
             <Chiffre libelle="CA réalisé" valeur={chiffres.realise === null ? "non saisi" : fmtDH(chiffres.realise)} detail={`prévu ${fmtDH(chiffres.prevu)}${ecartCa !== null ? ` · ${ecartCa >= 0 ? "+" : ""}${(ecartCa * 100).toFixed(0)} %` : ""}`} teinte={ecartCa !== null && Math.abs(ecartCa) > 0.05 ? (ecartCa < 0 ? "rouge" : "vert") : undefined} />
             <Chiffre libelle="Coût matière" valeur={chiffres.coutMatierePct === null ? "—" : fmtPct(chiffres.coutMatierePct)} detail={chiffres.coutMatiere === null ? "comptages ou prix manquants" : fmtDH(chiffres.coutMatiere)} />
             <Chiffre libelle="Pertes déclarées" valeur={fmtDH(chiffres.pertes)} />
+            {sanitaires && (
+              <Chiffre
+                libelle="Sanitaires clients"
+                valeur={`${sanitaires.nombre} passage${sanitaires.nombre > 1 ? "s" : ""}`}
+                detail={sanitaires.plusLongEcartMin !== null ? `plus long écart ${sanitaires.plusLongEcartMin} min (objectif ${sanitaires.intervalleMin})` : undefined}
+                teinte={
+                  sanitaires.plusLongEcartMin === null
+                    ? undefined
+                    : sanitaires.plusLongEcartMin > 2 * sanitaires.intervalleMin
+                      ? "rouge"
+                      : sanitaires.plusLongEcartMin > sanitaires.intervalleMin + 5
+                        ? "orange"
+                        : undefined
+                }
+              />
+            )}
             <Chiffre libelle="Tâches faites" valeur={chiffres.taches.total > 0 ? `${chiffres.taches.faites}/${chiffres.taches.total}` : "—"} detail={chiffres.taches.total > 0 ? fmtPct(chiffres.taches.faites / chiffres.taches.total, 0) : undefined} teinte={chiffres.taches.total > 0 && chiffres.taches.faites / chiffres.taches.total < 0.8 ? "orange" : undefined} />
           </div>
         </section>

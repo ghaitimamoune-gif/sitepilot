@@ -135,10 +135,15 @@ export function dansPerimetre(acteur: PosteMinimal, cible: PosteMinimal): boolea
   }
 }
 
-/** Rôle qui reçoit la remontée d'une tâche en retard, selon le poste qui la porte. */
-export function roleRemontee(poste: PosteMinimal): Role | null {
+/**
+ * Rôle qui reçoit la remontée d'une tâche en retard, selon le poste qui la porte. Un employé
+ * remonte à son responsable, celui indiqué sur sa fiche de poste (la manager pour la salle,
+ * qui n'a pas de responsable salle) ; à défaut, au responsable de sa zone.
+ */
+export function roleRemontee(poste: PosteMinimal, roleSuperieur?: Role | null): Role | null {
   switch (poste.role) {
     case "employe":
+      if (roleSuperieur && roleSuperieur !== "employe") return roleSuperieur;
       return poste.zone === "salle" ? "resp_salle" : "resp_cuisine";
     case "resp_cuisine":
     case "resp_salle":
@@ -167,6 +172,12 @@ export function rolesAlertes(role: Role): string[] {
     default:
       return [];
   }
+}
+
+/** Passage aux sanitaires clients : la manager et l'équipe de salle (serveur, ménage). */
+export function peutNoterPassage(poste: PosteMinimal): boolean {
+  if (poste.role === "manager" || poste.role === "proprietaire" || poste.role === "resp_salle") return true;
+  return poste.role === "employe" && poste.zone === "salle";
 }
 
 export function longueurPin(role: Role): number {

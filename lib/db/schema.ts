@@ -678,6 +678,22 @@ export const sortiesEconomat = pgTable(
   (t) => [index("sorties_economat_date_idx").on(t.date)],
 );
 
+/**
+ * Passages aux sanitaires clients : un appui sur « Passage fait » à chaque passage, toutes les
+ * 15 minutes pendant le service ou après chaque client (la feuille de passage, sur téléphone).
+ */
+export const passagesSanitaires = pgTable(
+  "passages_sanitaires",
+  {
+    id: serial("id").primaryKey(),
+    journee: date("journee").notNull(),
+    faitLe: timestamp("fait_le", { withTimezone: true }).notNull().defaultNow().$defaultFn(maintenant),
+    posteId: integer("poste_id").notNull(),
+    personneId: integer("personne_id"),
+  },
+  (t) => [index("passages_sanitaires_journee_idx").on(t.journee, t.faitLe)],
+);
+
 export const commandes = pgTable("commandes", {
   id: serial("id").primaryKey(),
   fournisseurId: integer("fournisseur_id")

@@ -50,6 +50,13 @@
       "when": 1797069448572,
       "tag": "0006_economat_partage_menu",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1797090395364,
+      "tag": "0007_passages_sanitaires",
+      "breakpoints": true
     }
   ]
 }

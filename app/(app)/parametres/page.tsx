@@ -6,15 +6,8 @@ import { Carte, Champ, EnTete, Message } from "@/components/ui/primitives";
 import { aLeDroit } from "@/lib/auth/droits";
 import { exigerDroit } from "@/lib/auth/session";
 import { chargerMoteur } from "@/lib/services/moteur";
-import { chargerParametres, PARAMETRES_DEFAUT } from "@/lib/services/parametres";
+import { chargerParametres, GROUPES_PARAMETRES, PARAMETRES_DEFAUT } from "@/lib/services/parametres";
 
-const GROUPES: { titre: string; cles: (keyof typeof PARAMETRES_DEFAUT)[] }[] = [
-  { titre: "Moteur de calcul", cles: ["marge_generale", "seuil_dlc_veille_fermeture", "ca_defaut_semaine", "ca_defaut_weekend", "historique_ca_occurrences", "seuil_variation_coefficient", "semaines_glissantes_coefficients"] },
-  { titre: "Seuils d'alerte", cles: ["seuil_ecart_stock_structurant", "seuil_ecart_stock_estime", "seuil_hausse_prix", "seuil_ecart_ca", "prix_a_reverifier_jours", "cout_matiere_cible", "cout_matiere_alerte_points", "cout_matiere_critique_points", "heure_limite_reception"] },
-  { titre: "Calendrier et comptages", cles: ["jours_fermeture_hebdo", "jours_weekend", "comptage_hebdo_jour", "comptage_hebdo_heure", "comptage_quotidien_heure"] },
-  { titre: "Tâches, photos, sécurité", cles: ["delai_remontee_defaut", "photos_max", "photo_grand_cote", "retention_photos_mois", "retention_temperatures_mois", "session_duree_heures", "pin_tentatives_max", "pin_verrouillage_minutes"] },
-  { titre: "Messages", cles: ["nom_restaurant", "modele_message_commande"] },
-];
 
 export default async function PageParametres() {
   const s = await exigerDroit("parametres:lire");
@@ -32,7 +25,7 @@ export default async function PageParametres() {
           <Link href="/parametres/calendrier" className="btn-ghost btn-sm">Calendrier</Link>
           <Link href="/fournisseurs" className="btn-ghost btn-sm">Fournisseurs</Link>
         </nav>
-        {GROUPES.map((g) => (
+        {GROUPES_PARAMETRES.map((g) => (
           <Carte key={g.titre} titre={g.titre}>
             <div className="flex flex-col gap-3">
               {g.cles.map((cle) => (

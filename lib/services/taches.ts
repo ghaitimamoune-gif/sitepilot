@@ -187,7 +187,10 @@ export async function tachesDeLEquipe(acteur: PosteMinimal, journee: ISODate = j
 /** Tâches remontées jusqu'à un rôle (pour la manager et les propriétaires). */
 export async function tachesRemonteesPour(role: Role, journee: ISODate = journeeExploitation()) {
   const postes = await postesActifs();
-  const concernes = postes.filter((p) => roleRemontee(versMinimal(p)) === role).map((p) => p.id);
+  const roleDe = new Map(postes.map((p) => [p.id, p.role]));
+  const concernes = postes
+    .filter((p) => roleRemontee(versMinimal(p), p.posteSuperieurId ? roleDe.get(p.posteSuperieurId) : null) === role)
+    .map((p) => p.id);
   const cond = [
     inArray(schema.taches.statut, ["en_retard", "bloquee", "non_faite"]),
     gte(schema.taches.journee, ajouterJours(journee, -3)),

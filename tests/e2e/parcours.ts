@@ -199,12 +199,12 @@ async function main() {
       await autre.ctx.close();
     });
 
-    await etape("Invitation personnelle : la responsable salle choisit son code, l'ancien ne marche plus", async () => {
+    await etape("Invitation personnelle : un associé choisit son code, l'ancien ne marche plus", async () => {
       const amani = await telephone(browser);
       await enroler(amani.page);
       await connexion(amani.page, "735194", "Amani");
       await amani.page.goto(`${BASE}/comptes`);
-      await amani.page.locator('button:has-text("Responsable salle")').first().click();
+      await amani.page.locator('button:has-text("Propriétaire — Taha")').first().click();
       await amani.page.click('button:has-text("Envoyer une invitation personnelle")');
       await amani.page.waitForSelector('div[role="dialog"]');
       await capture(amani.page, "00-invitation-qr");
@@ -212,25 +212,25 @@ async function main() {
       attendu(lien.includes("/invitation?jeton="), `lien inattendu ${lien}`);
       await amani.ctx.close();
 
-      const salle = await telephone(browser);
-      await salle.page.goto(lien.replace(/^https?:\/\/[^/]+/, BASE));
-      await salle.page.fill('input[name="prenom"]', "Karim");
-      await salle.page.fill('input[name="pin"]', "4826");
-      await salle.page.fill('input[name="pin2"]', "4826");
-      await salle.page.click('button:has-text("Entrer")');
-      await salle.page.waitForURL(/\/taches/);
+      const associe = await telephone(browser);
+      await associe.page.goto(lien.replace(/^https?:\/\/[^/]+/, BASE));
+      await associe.page.fill('input[name="prenom"]', "Taha");
+      await associe.page.fill('input[name="pin"]', "482615");
+      await associe.page.fill('input[name="pin2"]', "482615");
+      await associe.page.click('button:has-text("Entrer")');
+      await associe.page.waitForURL(/\/pilotage/);
       // Le lien ne sert qu'une fois.
-      await salle.page.goto(lien.replace(/^https?:\/\/[^/]+/, BASE));
-      await salle.page.waitForSelector("text=déjà été utilisé");
-      await salle.ctx.close();
+      await associe.page.goto(lien.replace(/^https?:\/\/[^/]+/, BASE));
+      await associe.page.waitForSelector("text=déjà été utilisé");
+      await associe.ctx.close();
 
       const verif = await telephone(browser);
       await enroler(verif.page);
-      await taperPin(verif.page, "4000");
+      await taperPin(verif.page, "333333");
       await verif.page.waitForSelector("text=Code incorrect");
-      await taperPin(verif.page, "4826");
+      await taperPin(verif.page, "482615");
       await verif.page.waitForURL(/\/connexion\/prenom/);
-      attendu((await verif.page.locator('button.display:has-text("Karim")').count()) === 1, "prénom non proposé");
+      attendu((await verif.page.locator('button.display:has-text("Taha")').count()) === 1, "prénom non proposé");
       await verif.ctx.close();
     });
 
@@ -292,7 +292,10 @@ async function main() {
     await cuisine.page.goto(`${BASE}/preparations`);
     await cuisine.page.click("text=Sauce Easy");
     attendu((await cuisine.page.locator("text=Forcer la quantité").count()) === 0, "le forçage est proposé au responsable cuisine");
-    attendu((await cuisine.page.locator('input[placeholder="0"]').count()) > 0, "la saisie du reste de la veille manque");
+    // Le reste de la veille vient du comptage du matin : rien à taper sur la fiche, un rappel tant qu'il n'est pas fait.
+    attendu((await cuisine.page.locator('input[placeholder="0"]').count()) === 0, "le reste de la veille se tape encore sur la fiche");
+    attendu((await cuisine.page.locator("text=Faire le comptage du matin").count()) > 0, "le rappel du comptage du matin manque");
+    attendu((await cuisine.page.locator("text=Reste pas encore compté").count()) > 0, "le détail ne dit pas que le reste n'est pas compté");
     await capture(cuisine.page, "05-preparations");
     await cuisine.ctx.close();
 
@@ -353,7 +356,12 @@ async function main() {
     await m.page.fill('input[placeholder="0"]', "12,5");
     await m.page.waitForSelector("text=Enregistré", { timeout: 10000 });
     attendu((await m.page.locator("text=/commandé \\d/").count()) === 0, "une quantité commandée est visible avant validation");
-    attendu(await m.page.locator('button:has-text("Valider la réception")').isDisabled(), "validation possible sans photo");
+    // Sans photo du BL, « Valider » ouvre une fenêtre qui dit ce qui manque et la réception reste en cours.
+    await m.page.click('button:has-text("Valider la réception")');
+    await m.page.waitForSelector('div[role="alertdialog"]:has-text("La photo du bon de livraison")');
+    await capture(m.page, "12-reception-manquants");
+    await m.page.click('button:has-text("J\'ai compris")');
+    attendu((await m.page.locator('button:has-text("Valider la réception")').count()) === 1, "réception validée sans photo");
     await capture(m.page, "12-reception-saisie");
     await m.page.goto(`${BASE}/cloture`);
     await capture(m.page, "13-cloture");

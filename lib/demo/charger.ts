@@ -20,6 +20,7 @@ import { ajouterLigneManuelle, confirmerEnvoi, genererBrouillons, modifierLigne,
 import { articlesASortir, enregistrerSortie } from "@/lib/services/economat";
 import { chargerParametres, nombreDepuis } from "@/lib/services/parametres";
 import { signalerRupture } from "@/lib/services/ruptures";
+import { serviceDuJour } from "@/lib/services/sanitaires";
 import { declarerPerte } from "@/lib/services/pertes";
 import { enregistrerPrevision } from "@/lib/services/previsions";
 import { genererTachesDuJour } from "@/lib/services/taches";
@@ -77,7 +78,6 @@ export async function chargerDemo(log: (message: string) => void = () => undefin
   const manager = await acteur("Manager", "Nadia");
   const achats = await acteur("Responsable achats", "Salma");
   const cuisine = await acteur("Responsable cuisine", "Youssef");
-  await acteur("Responsable salle", "Sara");
   await acteur("Grill et montage", "Hamza");
 
   const J = D.journeeExploitation();
@@ -274,6 +274,21 @@ export async function chargerDemo(log: (message: string) => void = () => undefin
   await sortie("cuisine", [["Gants jetables", 1], ["Boîte burger", 4], ["Barquette frites", 3]]);
   await sortie("menage", [["Sacs poubelle", 2], ["Dégraissant", 1]]);
   await sortie("salle", [["Serviettes", 2], ["Sac papier", 1]]);
+  // Sanitaires clients : passages de la veille (tout le service) et d'aujourd'hui jusqu'à maintenant,
+  // toutes les 9 à 17 minutes ; la veille, un creux de 26 minutes au moment du coup de feu.
+  const menage = await acteur("Ménage et débarrassage", "Aïcha");
+  for (const jour of [veille, J]) {
+    const service = await serviceDuJour(jour);
+    if (!service) continue;
+    const fin = Math.min(service.fin.getTime(), Date.now());
+    const passages: (typeof schema.passagesSanitaires.$inferInsert)[] = [];
+    for (let t = service.debut.getTime() + 6 * 60_000, i = 0; t < fin; i++) {
+      const qui = i % 3 === 2 ? manager : menage;
+      passages.push({ journee: jour, faitLe: new Date(t), posteId: qui.posteId, personneId: qui.personneId });
+      t += (jour === veille && i === 14 ? 26 : 9 + ((i * 7) % 9)) * 60_000;
+    }
+    if (passages.length > 0) await db.insert(schema.passagesSanitaires).values(passages);
+  }
   let samedi = D.ajouterJours(J, 1);
   while (D.jourSemaine(samedi) !== 6) samedi = D.ajouterJours(samedi, 1);
   await enregistrerPrevision(owner, samedi, 32500);

@@ -27,7 +27,6 @@ export const POSTES: PosteInitial[] = [
   { nom: "Manager", role: "manager", zone: "direction", pin: "1000", ordre: 10, voitPreparations: true },
   { nom: "Responsable achats", role: "resp_achats", zone: "direction", pin: "2000", superieur: "Manager", ordre: 11 },
   { nom: "Responsable cuisine", role: "resp_cuisine", zone: "cuisine", pin: "3000", superieur: "Manager", voitPreparations: true, ordre: 12 },
-  { nom: "Responsable salle", role: "resp_salle", zone: "salle", pin: "4000", superieur: "Manager", ordre: 13 },
   { nom: "MEP viande et fromage", role: "employe", zone: "cuisine", pin: "1001", superieur: "Responsable cuisine", voitPreparations: true, ordre: 20 },
   { nom: "MEP légumes et frites", role: "employe", zone: "cuisine", pin: "1002", superieur: "Responsable cuisine", voitPreparations: true, ordre: 21 },
   { nom: "MEP pâtisserie et boissons", role: "employe", zone: "cuisine", pin: "1003", superieur: "Responsable cuisine", voitPreparations: true, ordre: 22 },
@@ -35,8 +34,9 @@ export const POSTES: PosteInitial[] = [
   { nom: "Frites et sides", role: "employe", zone: "cuisine", pin: "1005", superieur: "Responsable cuisine", voitPreparations: true, planNettoyage: true, ordre: 24 },
   { nom: "Dispatch", role: "employe", zone: "cuisine", pin: "1006", superieur: "Responsable cuisine", voitPreparations: true, ordre: 25 },
   { nom: "Plonge et desserts", role: "employe", zone: "cuisine", pin: "1007", superieur: "Responsable cuisine", voitPreparations: true, planNettoyage: true, ordre: 26 },
-  { nom: "Serveur", role: "employe", zone: "salle", pin: "1008", superieur: "Responsable salle", ordre: 30 },
-  { nom: "Ménage et débarrassage", role: "employe", zone: "salle", pin: "1009", superieur: "Responsable salle", planNettoyage: true, ordre: 31 },
+  // Pas de responsable salle : la manager tient la salle, le serveur et le ménage dépendent d'elle.
+  { nom: "Serveur", role: "employe", zone: "salle", pin: "1008", superieur: "Manager", ordre: 30 },
+  { nom: "Ménage et débarrassage", role: "employe", zone: "salle", pin: "1009", superieur: "Manager", planNettoyage: true, ordre: 31 },
 ];
 
 export interface TacheInitiale {
@@ -241,36 +241,14 @@ export const TACHES: TacheInitiale[] = [
   },
   {
     titre: "Brief de début de service",
-    consigne: "Effectif, prévisionnel du jour, ruptures, consignes.",
+    // Les sanitaires clients ne sont pas une tâche à heure fixe : chaque passage se note
+    // (« Passage fait »), toutes les 15 minutes pendant le service ou après chaque client.
+    consigne: "Effectif, prévisionnel du jour, ruptures, consignes. Dire qui passe aux sanitaires clients : toutes les 15 min pendant le service ou après chaque client, chaque passage noté avec « Passage fait ».",
     poste: "Manager",
     recurrence: "chaque_jour_ouvert",
     heureSemaine: "12:15",
     heureWeekend: "13:15",
     preuve: "aucune",
-    ordre: 10,
-  },
-  {
-    titre: "Sanitaires clients : passage du midi",
-    consigne: "Photo des sanitaires après le passage.",
-    poste: "Manager",
-    recurrence: "chaque_jour_ouvert",
-    heureSemaine: "14:30",
-    heureWeekend: "15:30",
-    preuve: "photos",
-    photosMin: 1,
-    points: ["Lavabo et miroir propres", "Savon et papier essuie-mains remplis", "Papier toilette en place", "Sol sec et propre", "Poubelle vidée", "Aucune odeur"],
-    ordre: 10,
-  },
-  {
-    titre: "Sanitaires clients : passage du soir",
-    consigne: "Photo des sanitaires après le passage.",
-    poste: "Manager",
-    recurrence: "chaque_jour_ouvert",
-    heureSemaine: "21:00",
-    heureWeekend: "21:30",
-    preuve: "photos",
-    photosMin: 1,
-    points: ["Lavabo et miroir propres", "Savon et papier essuie-mains remplis", "Papier toilette en place", "Sol sec et propre", "Poubelle vidée", "Aucune odeur"],
     ordre: 10,
   },
   {

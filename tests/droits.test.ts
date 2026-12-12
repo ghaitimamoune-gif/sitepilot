@@ -68,6 +68,9 @@ describe("remontée par strates", () => {
   it("suit la hiérarchie du brief", () => {
     expect(roleRemontee(grill)).toBe("resp_cuisine");
     expect(roleRemontee(serveur)).toBe("resp_salle");
+    // Sans responsable salle, le serveur remonte au responsable de sa fiche : la manager.
+    expect(roleRemontee(serveur, "manager")).toBe("manager");
+    expect(roleRemontee(grill, "resp_cuisine")).toBe("resp_cuisine");
     expect(roleRemontee(cuisine)).toBe("manager");
     expect(roleRemontee(achats)).toBe("manager");
     expect(roleRemontee(manager)).toBe("proprietaire");

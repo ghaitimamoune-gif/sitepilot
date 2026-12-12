@@ -1,9 +1,10 @@
 import Link from "next/link";
 import { ListeAlertes, type AlerteVue } from "@/components/ListeAlertes";
 import { LivraisonsAttendues } from "@/components/receptions/LivraisonsAttendues";
+import { CarteSanitaires } from "@/components/salle/CarteSanitaires";
 import { CarteTache } from "@/components/taches/CarteTache";
 import { Badge, Carte, EnTete, Ligne, Vide } from "@/components/ui/primitives";
-import { aLeDroit } from "@/lib/auth/droits";
+import { aLeDroit, peutNoterPassage } from "@/lib/auth/droits";
 import { exigerDroit } from "@/lib/auth/session";
 import { dateCourte, dateLongue, instantCourt, journeeExploitation } from "@/lib/dates";
 import { fmtDH } from "@/lib/format";
@@ -13,6 +14,7 @@ import { listerCommandes, peutValiderCommande } from "@/lib/services/commandes";
 import { sortiesRecentes } from "@/lib/services/economat";
 import { livraisonsAttendues, receptionsDuJour } from "@/lib/services/receptions";
 import { remplacementsActifs } from "@/lib/services/remplacements";
+import { etatSanitaires } from "@/lib/services/sanitaires";
 import { genererTachesDuJour, partenaireDe, partenairesDesTaches, tachesDuPoste, tachesRemonteesPour } from "@/lib/services/taches";
 import { serialiser } from "@/lib/vues";
 
@@ -21,7 +23,7 @@ export default async function PageManager() {
   const journee = journeeExploitation();
   await genererTachesDuJour(journee);
   const gereComptes = aLeDroit(s.poste.role, "comptes:employes");
-  const [taches, receptions, remontees, alertes, cloture, attendues, remplacements, enAttente, sorties] = await Promise.all([
+  const [taches, receptions, remontees, alertes, cloture, attendues, remplacements, enAttente, sorties, sanitaires] = await Promise.all([
     tachesDuPoste(s.poste.id, journee),
     receptionsDuJour(journee),
     tachesRemonteesPour("manager", journee),
@@ -31,6 +33,7 @@ export default async function PageManager() {
     gereComptes ? remplacementsActifs() : Promise.resolve([]),
     listerCommandes(["en_attente_validation"]),
     aLeDroit(s.poste.role, "economat:lire") ? sortiesRecentes(1) : Promise.resolve([]),
+    etatSanitaires(journee),
   ]);
   const restantes = taches.filter((t) => ["a_faire", "a_refaire", "en_retard", "bloquee"].includes(t.statut));
   const noms = await partenairesDesTaches(taches, s.poste.id);
@@ -53,6 +56,7 @@ export default async function PageManager() {
             </div>
           </Carte>
         )}
+        <CarteSanitaires etat={sanitaires} rendLe={new Date().toISOString()} peutNoter={peutNoterPassage(s.poste)} />
         <Carte titre={`Mes tâches (${restantes.length} restantes)`} action={<Link href="/taches" className="lien text-sm text-brand">Toutes</Link>}>
           {restantes.length === 0 ? (
             <Vide>Tout est fait.</Vide>
@@ -121,7 +125,7 @@ export default async function PageManager() {
                 ))}
               </ul>
             ) : (
-              <p className="text-sm text-muted">Un responsable salle, achats ou cuisine absent ? Créez un code provisoire pour la personne qui le remplace.</p>
+              <p className="text-sm text-muted">Un responsable achats ou cuisine absent ? Créez un code provisoire pour la personne qui le remplace.</p>
             )}
           </Carte>
         )}

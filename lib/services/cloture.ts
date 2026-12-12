@@ -12,6 +12,7 @@ import { totalPertesDuJour, pertesEntre } from "./pertes";
 import { chargerPrevisionniste } from "./previsions";
 import { rupturesOuvertes } from "./ruptures";
 import { derniersPrix, prixUnitaireComptage } from "./stock";
+import { ligneRapportSanitaires } from "./sanitaires";
 import { partTachesFaites, validerTacheLiee } from "./taches";
 
 export interface CoutMatiere {
@@ -146,7 +147,7 @@ async function alerterCoutMatiere(date: ISODate): Promise<void> {
 
 /** Rapport du soir : chiffres de clôture, coût matière, pertes, tâches non faites, ruptures. */
 export async function composerRapport(date: ISODate): Promise<string> {
-  const [[c], cm, pertesTotal, pertes, taches, ruptures, { pour }, p] = await Promise.all([
+  const [[c], cm, pertesTotal, pertes, taches, ruptures, { pour }, p, sanitaires] = await Promise.all([
     db.select().from(schema.cloturesJournee).where(eq(schema.cloturesJournee.date, date)),
     coutMatiereDuJour(date),
     totalPertesDuJour(date),
@@ -155,6 +156,7 @@ export async function composerRapport(date: ISODate): Promise<string> {
     rupturesOuvertes(),
     chargerPrevisionniste(),
     chargerParametres(),
+    ligneRapportSanitaires(date),
   ]);
   const nonFaites = await db
     .select({ titre: schema.taches.titre, poste: schema.postes.nom, statut: schema.taches.statut })
@@ -178,6 +180,7 @@ export async function composerRapport(date: ISODate): Promise<string> {
   l.push(`Pertes déclarées : ${fmtDH(pertesTotal)}${pertes.length > 0 ? ` (${pertes.map((x) => `${x.article} ${Number(x.p.quantite)} ${x.unite}`).join(", ")})` : ""}`);
   l.push(`Tâches : ${taches.faites}/${taches.total} faites`);
   if (nonFaites.length > 0) l.push(`Non faites : ${nonFaites.map((t) => `${t.titre} (${t.poste})`).join(" ; ")}`);
+  if (sanitaires) l.push(sanitaires);
   l.push(ruptures.length > 0 ? `Ruptures en cours : ${ruptures.map((r) => r.article).join(", ")}` : "Aucune rupture en cours");
   return l.join("\n");
 }

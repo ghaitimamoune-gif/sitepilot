@@ -31,6 +31,12 @@ export const PARAMETRES_DEFAUT = {
   comptage_quotidien_heure: { valeur: "08:45", libelle: "Heure du comptage quotidien de la cuisine" },
   jours_fermeture_hebdo: { valeur: "1", libelle: "Jours de fermeture hebdomadaire (0 = dimanche ... 6 = samedi), séparés par des virgules" },
   jours_weekend: { valeur: "6,0", libelle: "Jours de type « week-end »" },
+  // Heures réelles des premiers et derniers tickets de novembre 2026.
+  service_debut_semaine: { valeur: "12:30", libelle: "Début du service en semaine (heure)" },
+  service_fin_semaine: { valeur: "22:30", libelle: "Fin du service en semaine (heure)" },
+  service_debut_weekend: { valeur: "13:30", libelle: "Début du service le week-end (heure)" },
+  service_fin_weekend: { valeur: "22:45", libelle: "Fin du service le week-end (heure)" },
+  sanitaires_intervalle_min: { valeur: "15", libelle: "Sanitaires clients : un passage au moins toutes les … minutes pendant le service" },
   delai_remontee_defaut: { valeur: "30", libelle: "Délai de remontée par défaut d'une tâche (minutes)" },
   session_duree_heures: { valeur: "12", libelle: "Inactivité après laquelle la session se ferme (heures)" },
   pin_tentatives_max: { valeur: "5", libelle: "Codes erronés avant verrouillage" },
@@ -50,6 +56,20 @@ export const PARAMETRES_DEFAUT = {
 } as const;
 
 export type CleParametre = keyof typeof PARAMETRES_DEFAUT;
+
+/** Paramètres tenus par l'application elle-même : ils ne se règlent pas à la main. */
+export const PARAMETRES_INTERNES: CleParametre[] = ["code_enrolement", "installation_terminee"];
+
+/** Écran Paramètres : chaque paramètre réglable y figure dans un groupe. */
+export const GROUPES_PARAMETRES: { titre: string; cles: CleParametre[] }[] = [
+  { titre: "Moteur de calcul", cles: ["marge_generale", "seuil_dlc_veille_fermeture", "ca_defaut_semaine", "ca_defaut_weekend", "historique_ca_occurrences", "seuil_variation_coefficient", "semaines_glissantes_coefficients"] },
+  { titre: "Seuils d'alerte", cles: ["seuil_ecart_stock_structurant", "seuil_ecart_stock_estime", "seuil_hausse_prix", "seuil_ecart_ca", "prix_a_reverifier_jours", "cout_matiere_cible", "cout_matiere_alerte_points", "cout_matiere_critique_points", "heure_limite_reception"] },
+  { titre: "Commandes", cles: ["seuil_validation_manager"] },
+  { titre: "Calendrier et comptages", cles: ["jours_fermeture_hebdo", "jours_weekend", "comptage_hebdo_jour", "comptage_hebdo_heure", "comptage_quotidien_heure"] },
+  { titre: "Service et salle", cles: ["service_debut_semaine", "service_fin_semaine", "service_debut_weekend", "service_fin_weekend", "sanitaires_intervalle_min"] },
+  { titre: "Tâches, photos, sécurité", cles: ["delai_remontee_defaut", "photos_max", "photo_grand_cote", "retention_photos_mois", "retention_temperatures_mois", "session_duree_heures", "pin_tentatives_max", "pin_verrouillage_minutes"] },
+  { titre: "Messages", cles: ["nom_restaurant", "modele_message_commande"] },
+];
 
 export const chargerParametres = cache(async (): Promise<Record<string, string>> => {
   const lignes = await db.select().from(schema.parametres);
