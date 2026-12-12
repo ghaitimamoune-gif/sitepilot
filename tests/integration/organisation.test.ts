@@ -258,6 +258,11 @@ describe.skipIf(!disponible)("organisation : salle, machine à glace, économat,
     const service = (await serviceDuJour(JEUDI))!;
     expect(service.debut.toISOString()).toBe("2026-12-10T12:30:00.000Z");
     expect(service.fin.toISOString()).toBe("2026-12-10T22:30:00.000Z");
+    // Samedi et dimanche : début à 13:30 ; le dimanche, le service finit plus tôt.
+    const samedi = (await serviceDuJour("2026-12-12"))!;
+    expect([samedi.debut.toISOString(), samedi.fin.toISOString()]).toEqual(["2026-12-12T13:30:00.000Z", "2026-12-12T22:45:00.000Z"]);
+    const dimanche = (await serviceDuJour("2026-12-13"))!;
+    expect([dimanche.debut.toISOString(), dimanche.fin.toISOString()]).toEqual(["2026-12-13T13:30:00.000Z", "2026-12-13T21:30:00.000Z"]);
     // Lundi : fermé, rien à suivre.
     expect(await serviceDuJour("2026-12-07")).toBeNull();
     expect(await bilanSanitaires("2026-12-07")).toBeNull();

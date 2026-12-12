@@ -1,6 +1,6 @@
 import { asc, desc, eq } from "drizzle-orm";
 import { db, schema } from "@/lib/db";
-import { ajouterJours, instantLocal, journeeExploitation, type ISODate } from "@/lib/dates";
+import { ajouterJours, instantLocal, jourSemaine, journeeExploitation, type ISODate } from "@/lib/dates";
 import { plusLongEcart, type EtatSanitaires } from "@/lib/sanitaires";
 import { chargerCalendrier } from "./calendrier";
 import { chargerParametres, nombreDepuis, PARAMETRES_DEFAUT } from "./parametres";
@@ -8,9 +8,12 @@ import type { Acteur } from "./journal";
 
 const HEURE = /^([01]?\d|2[0-3]):[0-5]\d$/;
 
-type CleHoraire = "service_debut_semaine" | "service_fin_semaine" | "service_debut_weekend" | "service_fin_weekend";
+type CleHoraire = "service_debut_semaine" | "service_fin_semaine" | "service_debut_weekend" | "service_fin_weekend" | "service_fin_dimanche";
 
-/** Horaires du service d'une journée (paramètres semaine ou week-end) ; null si le restaurant est fermé. */
+/**
+ * Horaires du service d'une journée (paramètres semaine ou week-end, avec une fin propre au dimanche,
+ * où le service finit plus tôt) ; null si le restaurant est fermé.
+ */
 export async function serviceDuJour(journee: ISODate): Promise<{ debut: Date; fin: Date } | null> {
   const [cal, p] = await Promise.all([chargerCalendrier(), chargerParametres()]);
   if (!cal.estOuvert(journee)) return null;
@@ -20,7 +23,7 @@ export async function serviceDuJour(journee: ISODate): Promise<{ debut: Date; fi
     return HEURE.test(v) ? v : PARAMETRES_DEFAUT[cle].valeur;
   };
   const hDebut = heure(weekend ? "service_debut_weekend" : "service_debut_semaine");
-  const hFin = heure(weekend ? "service_fin_weekend" : "service_fin_semaine");
+  const hFin = heure(jourSemaine(journee) === 0 ? "service_fin_dimanche" : weekend ? "service_fin_weekend" : "service_fin_semaine");
   const debut = instantLocal(journee, hDebut);
   let fin = instantLocal(journee, hFin);
   // Service qui se termine après minuit : la journée d'exploitation court jusqu'à 4 h.

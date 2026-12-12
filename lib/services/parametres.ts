@@ -31,11 +31,12 @@ export const PARAMETRES_DEFAUT = {
   comptage_quotidien_heure: { valeur: "08:45", libelle: "Heure du comptage quotidien de la cuisine" },
   jours_fermeture_hebdo: { valeur: "1", libelle: "Jours de fermeture hebdomadaire (0 = dimanche ... 6 = samedi), séparés par des virgules" },
   jours_weekend: { valeur: "6,0", libelle: "Jours de type « week-end »" },
-  // Heures réelles des premiers et derniers tickets de novembre 2026.
+  // Heures réelles des premiers et derniers tickets de novembre 2026 : le dimanche, le service finit plus tôt.
   service_debut_semaine: { valeur: "12:30", libelle: "Début du service en semaine (heure)" },
   service_fin_semaine: { valeur: "22:30", libelle: "Fin du service en semaine (heure)" },
   service_debut_weekend: { valeur: "13:30", libelle: "Début du service le week-end (heure)" },
-  service_fin_weekend: { valeur: "22:45", libelle: "Fin du service le week-end (heure)" },
+  service_fin_weekend: { valeur: "22:45", libelle: "Fin du service le week-end, sauf le dimanche (heure)" },
+  service_fin_dimanche: { valeur: "21:30", libelle: "Fin du service le dimanche (heure)" },
   sanitaires_intervalle_min: { valeur: "15", libelle: "Sanitaires clients : un passage au moins toutes les … minutes pendant le service" },
   delai_remontee_defaut: { valeur: "30", libelle: "Délai de remontée par défaut d'une tâche (minutes)" },
   session_duree_heures: { valeur: "12", libelle: "Inactivité après laquelle la session se ferme (heures)" },
@@ -66,7 +67,7 @@ export const GROUPES_PARAMETRES: { titre: string; cles: CleParametre[] }[] = [
   { titre: "Seuils d'alerte", cles: ["seuil_ecart_stock_structurant", "seuil_ecart_stock_estime", "seuil_hausse_prix", "seuil_ecart_ca", "prix_a_reverifier_jours", "cout_matiere_cible", "cout_matiere_alerte_points", "cout_matiere_critique_points", "heure_limite_reception"] },
   { titre: "Commandes", cles: ["seuil_validation_manager"] },
   { titre: "Calendrier et comptages", cles: ["jours_fermeture_hebdo", "jours_weekend", "comptage_hebdo_jour", "comptage_hebdo_heure", "comptage_quotidien_heure"] },
-  { titre: "Service et salle", cles: ["service_debut_semaine", "service_fin_semaine", "service_debut_weekend", "service_fin_weekend", "sanitaires_intervalle_min"] },
+  { titre: "Service et salle", cles: ["service_debut_semaine", "service_fin_semaine", "service_debut_weekend", "service_fin_weekend", "service_fin_dimanche", "sanitaires_intervalle_min"] },
   { titre: "Tâches, photos, sécurité", cles: ["delai_remontee_defaut", "photos_max", "photo_grand_cote", "retention_photos_mois", "retention_temperatures_mois", "session_duree_heures", "pin_tentatives_max", "pin_verrouillage_minutes"] },
   { titre: "Messages", cles: ["nom_restaurant", "modele_message_commande"] },
 ];
