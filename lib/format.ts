@@ -41,13 +41,18 @@ export function fmtPct(n: number | string | null | undefined, decimales = 1): st
 }
 
 /** Quantité affichée : pièces à l'entier supérieur, poids et volumes à une décimale vers le haut. */
+/** Quantité telle qu'affichée par fmtQuantite (arrondie au-dessus) : pour accorder l'unité au nombre lu. */
+export function arrondiQuantite(v: number, estPiece: boolean): number {
+  const eps = 1e-9;
+  const brut = estPiece ? Math.ceil(v - eps) : Math.ceil(v * 10 - eps) / 10;
+  return brut === 0 ? 0 : brut; // jamais « -0 »
+}
+
 export function fmtQuantite(n: number | string | null | undefined, estPiece: boolean): string {
   if (n === null || n === undefined || n === "") return "—";
   const v = typeof n === "string" ? Number(n) : n;
   if (!Number.isFinite(v)) return "—";
-  const eps = 1e-9;
-  const brut = estPiece ? Math.ceil(v - eps) : Math.ceil(v * 10 - eps) / 10;
-  const arrondi = brut === 0 ? 0 : brut; // jamais « -0 »
+  const arrondi = arrondiQuantite(v, estPiece);
   return estPiece ? fmtEntier(arrondi) : fmtNombre(arrondi, 1);
 }
 

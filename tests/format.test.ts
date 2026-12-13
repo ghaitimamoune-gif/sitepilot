@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { conversionCommande, uniteAccordee } from "@/lib/format";
+import { arrondiQuantite, conversionCommande, fmtQuantite, uniteAccordee } from "@/lib/format";
 
 describe("unités affichées", () => {
   it("accorde l'unité au nombre, sans toucher aux abréviations", () => {
@@ -9,6 +9,16 @@ describe("unités affichées", () => {
     expect(uniteAccordee("tranche", 1.5)).toBe("tranche");
     expect(uniteAccordee("kg", 20)).toBe("kg");
     expect(uniteAccordee("L", 20)).toBe("L");
+  });
+
+  it("accorde l'unité au nombre affiché, arrondi au-dessus : « 2 boules », pas « 2 boule »", () => {
+    expect(fmtQuantite(1.6, true)).toBe("2");
+    expect(uniteAccordee("boule", arrondiQuantite(1.6, true))).toBe("boules");
+    expect(arrondiQuantite(1.94, false)).toBe(2);
+    expect(arrondiQuantite(1.2, true)).toBe(2);
+    expect(arrondiQuantite(1, true)).toBe(1);
+    expect(arrondiQuantite(-0.01, true)).toBe(0);
+    expect(Object.is(arrondiQuantite(-0.01, true), -0)).toBe(false);
   });
 
   it("rapporte le conditionnement d'achat à l'unité de comptage", () => {

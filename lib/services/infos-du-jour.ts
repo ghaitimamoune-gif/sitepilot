@@ -8,7 +8,7 @@ import { sql as dsql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { db, schema } from "@/lib/db";
 import { ajouterJours, dateCourte, dateLongue, finJourneeExploitation, heureLocale, nomJour, type ISODate } from "@/lib/dates";
-import { fmtDH, fmtQuantite, pluriel, uniteAccordee } from "@/lib/format";
+import { arrondiQuantite, fmtDH, fmtQuantite, pluriel, uniteAccordee } from "@/lib/format";
 import type { Repere } from "@/lib/reperes";
 import { chargerCalendrier } from "./calendrier";
 import { clotureDuJour } from "./cloture";
@@ -49,8 +49,9 @@ function enLigne(items: string[], limite = 8): string {
   return tronquer(items, limite).join(" · ");
 }
 
+/** « 2 boules » : l'unité s'accorde au nombre affiché (arrondi), pas à la valeur calculée. */
 function quantite(n: number, estPiece: boolean, unite: string): string {
-  return `${fmtQuantite(n, estPiece)} ${uniteAccordee(unite, n)}`;
+  return `${fmtQuantite(n, estPiece)} ${uniteAccordee(unite, arrondiQuantite(n, estPiece))}`;
 }
 
 /** Panier moyen des 4 dernières semaines (clôtures avec un nombre de tickets), ou null. */
@@ -143,7 +144,7 @@ async function livraisons({ journee }: Contexte): Promise<string> {
   if (l.length === 0) return "Aucune livraison attendue aujourd'hui.";
   const aRecevoir = l.filter((x) => x.reception?.statut !== "validee" && !x.nonLivreeSignalee);
   if (aRecevoir.length === 0) return "Toutes les livraisons attendues sont reçues.";
-  return `${aRecevoir.length} à recevoir :${liste(aRecevoir.map((x) => `${x.fournisseur}${x.enRetard ? " (en retard)" : ""}${x.reception?.statut === "brouillon" ? " (réception en cours)" : ""}`))}`;
+  return `${aRecevoir.length} à recevoir :${liste(aRecevoir.map((x) => `${x.fournisseur}${x.enRetard ? ", en retard" : ""}${x.reception?.statut === "brouillon" ? ", réception en cours" : ""}`))}`;
 }
 
 async function connexions({ journee, maintenant }: Contexte): Promise<string> {

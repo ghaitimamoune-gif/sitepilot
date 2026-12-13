@@ -5,7 +5,7 @@ import { actionForcerQuantite } from "@/app/actions/preparations";
 import { BoutonAction } from "@/components/ui/BoutonAction";
 import { ChampNombre } from "@/components/ui/ChampNombre";
 import { Badge } from "@/components/ui/primitives";
-import { fmtNombre, fmtQuantite, uniteAccordee } from "@/lib/format";
+import { arrondiQuantite, fmtNombre, fmtQuantite, uniteAccordee } from "@/lib/format";
 
 export interface LigneFiche {
   articleId: number;
@@ -42,7 +42,7 @@ function q(l: LigneFiche, v: number): string {
 
 /** Valeur telle qu'affichée (arrondie comme fmtQuantite), pour accorder l'unité au nombre lu. */
 function arrondi(l: LigneFiche, v: number): number {
-  return l.estPiece ? Math.ceil(v - 1e-9) : Math.ceil(v * 10 - 1e-9) / 10;
+  return arrondiQuantite(v, l.estPiece);
 }
 
 function reste(l: LigneFiche): string | null {
