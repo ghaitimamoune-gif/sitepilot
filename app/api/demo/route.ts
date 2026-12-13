@@ -4,6 +4,7 @@ import { secretsEgaux } from "@/lib/auth/crypto";
 import { FUSEAU, heureLocale, journeeExploitation } from "@/lib/dates";
 import { decalageHorlogeJours } from "@/lib/horloge";
 import { chargerDemo, nombrePostes, viderBase } from "@/lib/demo/charger";
+import { appliquerPrenoms, enregistrerPrenoms, lirePrenomsJson, prenomsEnregistres, type PrenomsParPoste } from "@/lib/demo/prenoms";
 import { decompresserSiGzip } from "@/lib/import/classeur";
 import { importerRapportDetaille } from "@/lib/services/imports";
 import { importerCatalogueFournisseurs } from "@/lib/services/catalogue-fournisseurs";
@@ -21,8 +22,8 @@ export const maxDuration = 300;
  *   POST /api/demo?action=liberer    termine les sessions bloquées depuis plus d'une minute
  *   POST /api/demo?action=charger    vide la base puis charge les données de démonstration (à la
  *                                    date du serveur, horloge de test comprise) ; les téléphones
- *                                    enrôlés, le code d'enrôlement, les remarques et le catalogue
- *                                    fournisseurs importé sont gardés
+ *                                    enrôlés, le code d'enrôlement, les remarques, le catalogue
+ *                                    fournisseurs importé et les vrais prénoms sont gardés
  *   POST /api/demo?action=retours    remarques envoyées par 💬 depuis l'application
  *   POST /api/demo?action=activite   dernières actions enregistrées au journal
  *   POST /api/demo?action=importer&nom=<fichier>&total=<CA TTC>
@@ -33,6 +34,9 @@ export const maxDuration = 300;
  *                                    importe le catalogue fournisseurs relevé sur les factures
  *                                    (corps : JSON, compressé gzip ou non) ; il est conservé et
  *                                    réappliqué à chaque rechargement de la démonstration
+ *   POST /api/demo?action=prenoms   donne les vrais prénoms de l'équipe aux personnes de la
+ *                                    démonstration (corps : JSON { "Nom du poste": "Prénom" }) ;
+ *                                    renommées sur place, sans recharger, et gardées ensuite
  */
 export async function POST(req: Request) {
   if (process.env.MODE_DEMO !== "1") return new Response("Introuvable", { status: 404 });
@@ -41,7 +45,7 @@ export async function POST(req: Request) {
   if (!secret || !secretsEgaux(fourni, `Bearer ${secret}`)) return new Response("Non autorisé", { status: 401 });
   const url = new URL(req.url);
   const action = url.searchParams.get("action") ?? "etat";
-  const corps = action === "importer" || action === "fournisseurs" ? Buffer.from(await req.arrayBuffer()) : null;
+  const corps = action === "importer" || action === "fournisseurs" || action === "prenoms" ? Buffer.from(await req.arrayBuffer()) : null;
 
   const encodeur = new TextEncoder();
   const flux = new ReadableStream<Uint8Array>({
@@ -63,14 +67,22 @@ export async function POST(req: Request) {
         else if (action === "activite") await activite(log);
         else if (action === "importer") await importer(log, corps ?? Buffer.alloc(0), url.searchParams.get("nom") ?? "import.xlsx", url.searchParams.get("total"));
         else if (action === "fournisseurs") await fournisseurs(log, corps ?? Buffer.alloc(0));
+        else if (action === "prenoms") await prenoms(log, corps ?? Buffer.alloc(0));
         else if (action === "charger") {
           await liberer(log);
           // Même code d'enrôlement qu'avant : les téléphones déjà enrôlés le restent, les autres aussi.
           const ancienCode = (await nombrePostes()) ? await codeEnrolement() : null;
+          // Vrais prénoms de l'équipe : gardés hors du dépôt, redonnés après le chargement.
+          const vraisPrenoms: PrenomsParPoste = (await nombrePostes()) ? await prenomsEnregistres() : {};
           log(`Tables vidées : ${await viderBase()} (téléphones enrôlés, remarques et catalogue fournisseurs conservés)`);
           const r = await chargerDemo(log);
           if (ancienCode) {
             await db.update(schema.parametres).set({ valeur: ancienCode }).where(eq(schema.parametres.cle, "code_enrolement"));
+          }
+          if (Object.keys(vraisPrenoms).length > 0) {
+            log("Vrais prénoms…");
+            await appliquerPrenoms(vraisPrenoms, {}, log);
+            await enregistrerPrenoms(vraisPrenoms);
           }
           log("Base de démonstration prête.");
           log(`Journée d'exploitation : ${r.journee}`);
@@ -88,6 +100,17 @@ export async function POST(req: Request) {
   return new Response(flux, {
     headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store", "x-accel-buffering": "no" },
   });
+}
+
+async function prenoms(log: (m: string) => void, corps: Buffer) {
+  const postes = await db.select({ nom: schema.postes.nom }).from(schema.postes);
+  const nouveaux = lirePrenomsJson(decompresserSiGzip(corps).toString("utf8"), postes.map((p) => p.nom));
+  const anciens = await prenomsEnregistres();
+  log("Prénoms de l'équipe :");
+  await appliquerPrenoms(nouveaux, anciens, log);
+  const tous = { ...anciens, ...nouveaux };
+  await enregistrerPrenoms(tous);
+  log(`Gardés pour les prochains rechargements : ${Object.entries(tous).map(([p, n]) => `${p} = ${n}`).join(" ; ")}`);
 }
 
 async function codeEnrolement(): Promise<string | null> {

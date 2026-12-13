@@ -25,6 +25,7 @@ import { declarerPerte } from "@/lib/services/pertes";
 import { enregistrerPrevision } from "@/lib/services/previsions";
 import { genererTachesDuJour } from "@/lib/services/taches";
 import { tick } from "@/lib/services/jobs";
+import { PRENOMS_DEMO } from "./prenoms";
 
 export interface ResultatDemo {
   journee: string;
@@ -65,8 +66,11 @@ export async function chargerDemo(log: (message: string) => void = () => undefin
   const init = await chargerDonneesInitiales(db, log);
 
   const poste = async (nom: string) => (await db.select().from(schema.postes).where(eq(schema.postes.nom, nom)))[0];
-  const acteur = async (nomPoste: string, prenom: string) => {
+  // Prénoms fictifs (dépôt public) ; la version de test en ligne leur donne ensuite les vrais prénoms.
+  const acteur = async (nomPoste: string) => {
     const p = await poste(nomPoste);
+    const prenom = PRENOMS_DEMO[nomPoste];
+    if (!prenom) throw new Error(`Pas de prénom de démonstration pour ${nomPoste}`);
     const [pers] = await db.insert(schema.personnes).values({ posteId: p.id, prenom, prenomNorm: normaliserPrenom(prenom) }).returning();
     return { posteId: p.id, personneId: pers.id, poste: { id: p.id, role: p.role, zone: p.zone, posteSuperieurId: p.posteSuperieurId } };
   };
@@ -74,11 +78,11 @@ export async function chargerDemo(log: (message: string) => void = () => undefin
   const fournisseur = async (nom: string) => (await db.select().from(schema.fournisseurs).where(eq(schema.fournisseurs.nom, nom)))[0];
   const famille = async (nom: string) => (await db.select().from(schema.familles).where(eq(schema.familles.nom, nom)))[0];
 
-  const owner = await acteur("Propriétaire — Mamoune", "Mamoune");
-  const manager = await acteur("Manager", "Nadia");
-  const achats = await acteur("Responsable achats", "Salma");
-  const cuisine = await acteur("Responsable cuisine", "Youssef");
-  await acteur("Grill et montage", "Hamza");
+  const owner = await acteur("Propriétaire — Mamoune");
+  const manager = await acteur("Manager");
+  const achats = await acteur("Responsable achats");
+  const cuisine = await acteur("Responsable cuisine");
+  await acteur("Grill et montage");
 
   const J = D.journeeExploitation();
   // Le lundi est fermé : s'il tombe aujourd'hui ou demain, on l'ouvre pour pouvoir tester.
@@ -276,7 +280,7 @@ export async function chargerDemo(log: (message: string) => void = () => undefin
   await sortie("salle", [["Serviettes", 2], ["Sac papier", 1]]);
   // Sanitaires clients : passages de la veille (tout le service) et d'aujourd'hui jusqu'à maintenant,
   // toutes les 9 à 17 minutes ; la veille, un creux de 26 minutes au moment du coup de feu.
-  const menage = await acteur("Ménage et débarrassage", "Aïcha");
+  const menage = await acteur("Ménage et débarrassage");
   for (const jour of [veille, J]) {
     const service = await serviceDuJour(jour);
     if (!service) continue;
