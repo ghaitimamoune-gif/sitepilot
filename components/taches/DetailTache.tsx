@@ -15,6 +15,8 @@ export interface TacheDetail {
   consigne: string | null;
   statut: string;
   points: string[];
+  /** Info du jour sous chaque point (briefs), ou null. */
+  infos?: (string | null)[];
   pointsCoches: boolean[];
   preuve: "aucune" | "photos" | "valeurs";
   photosMin: number;
@@ -32,6 +34,17 @@ const LIEN_ECRAN: Record<string, (t: TacheDetail) => string> = {
   cloture: () => "/cloture",
   pertes: () => "/pertes",
 };
+
+/** « Manager — Équipe : … » : qui parle ou vérifie, en gras, puis le point. */
+function libellePoint(p: string) {
+  const m = /^(.{2,40}?) — (.+)$/.exec(p);
+  if (!m) return p;
+  return (
+    <>
+      <strong className="font-semibold">{m[1]}</strong> — {m[2]}
+    </>
+  );
+}
 
 export function DetailTache({ tache, photos, photosMax, estLeMien }: { tache: TacheDetail; photos: PhotoVue[]; photosMax: number; estLeMien: boolean }) {
   const ouverte = ["a_faire", "a_refaire", "en_retard", "bloquee"].includes(tache.statut);
@@ -99,9 +112,14 @@ export function DetailTache({ tache, photos, photosMax, estLeMien }: { tache: Ta
           <ul className="divide-rows">
             {tache.points.map((p, i) => (
               <li key={i}>
-                <label className="flex min-h-tap cursor-pointer items-center gap-3 py-2">
+                <label className={`flex min-h-tap cursor-pointer gap-3 py-2 ${tache.infos?.[i] ? "items-start" : "items-center"}`}>
                   <input type="checkbox" className="h-6 w-6 shrink-0 accent-brand" checked={coches[i] ?? false} disabled={!modifiable} onChange={(e) => cocher(i, e.target.checked)} />
-                  <span className={coches[i] ? "text-muted line-through" : ""}>{p}</span>
+                  <span className="flex min-w-0 flex-col gap-1">
+                    <span className={coches[i] ? "text-muted line-through" : ""}>{libellePoint(p)}</span>
+                    {tache.infos?.[i] && (
+                      <span className="whitespace-pre-line rounded-lg bg-sky-50 px-2 py-1 text-sm text-sky-950 dark:bg-sky-950/50 dark:text-sky-100">{tache.infos[i]}</span>
+                    )}
+                  </span>
                 </label>
               </li>
             ))}

@@ -4,6 +4,7 @@ import { secretsEgaux } from "@/lib/auth/crypto";
 import { FUSEAU, heureLocale, journeeExploitation } from "@/lib/dates";
 import { decalageHorlogeJours } from "@/lib/horloge";
 import { chargerDemo, nombrePostes, viderBase } from "@/lib/demo/charger";
+import { synchroniserModelesTaches } from "@/lib/demo/modeles";
 import { appliquerPrenoms, enregistrerPrenoms, lirePrenomsJson, prenomsEnregistres, type PrenomsParPoste } from "@/lib/demo/prenoms";
 import { decompresserSiGzip } from "@/lib/import/classeur";
 import { importerRapportDetaille } from "@/lib/services/imports";
@@ -37,6 +38,9 @@ export const maxDuration = 300;
  *   POST /api/demo?action=prenoms   donne les vrais prénoms de l'équipe aux personnes de la
  *                                    démonstration (corps : JSON { "Nom du poste": "Prénom" }) ;
  *                                    renommées sur place, sans recharger, et gardées ensuite
+ *   POST /api/demo?action=taches    met les modèles de tâches à jour d'après les données initiales,
+ *                                    sans recharger : les tâches du jour pas encore commencées sont
+ *                                    rafraîchies, celles des nouveaux modèles créées
  */
 export async function POST(req: Request) {
   if (process.env.MODE_DEMO !== "1") return new Response("Introuvable", { status: 404 });
@@ -68,6 +72,7 @@ export async function POST(req: Request) {
         else if (action === "importer") await importer(log, corps ?? Buffer.alloc(0), url.searchParams.get("nom") ?? "import.xlsx", url.searchParams.get("total"));
         else if (action === "fournisseurs") await fournisseurs(log, corps ?? Buffer.alloc(0));
         else if (action === "prenoms") await prenoms(log, corps ?? Buffer.alloc(0));
+        else if (action === "taches") await synchroniserModelesTaches(log);
         else if (action === "charger") {
           await liberer(log);
           // Même code d'enrôlement qu'avant : les téléphones déjà enrôlés le restent, les autres aussi.

@@ -16,6 +16,7 @@ import { chargerCalendrier } from "./calendrier";
 import { journaliser, type Acteur } from "./journal";
 import { chargerParametres, nombreDepuis } from "./parametres";
 import { compterPhotos } from "./photos";
+import { sansReperes } from "@/lib/reperes";
 
 export type StatutTache = (typeof schema.statutTacheEnum.enumValues)[number];
 export type Tache = typeof schema.taches.$inferSelect;
@@ -266,7 +267,7 @@ export async function preuveManquante(t: Tache): Promise<PreuveManquante> {
   const saisies: ValeurSaisie[] = t.valeursSaisies;
   const valeursRestantes = t.preuve === "valeurs" ? t.valeurs.filter((_, i) => saisies[i]?.valeur === null || saisies[i]?.valeur === undefined) : [];
   const details = [
-    ...pointsRestants.map((p) => `Point à cocher : ${p}`),
+    ...pointsRestants.map((p) => `Point à cocher : ${sansReperes(p)}`),
     ...(photosManquantes > 0
       ? [`${photosManquantes} ${photosManquantes > 1 ? "photos manquantes" : "photo manquante"} : prenez-la${photosManquantes > 1 ? "s" : ""} dans la rubrique « Photos ».`]
       : []),

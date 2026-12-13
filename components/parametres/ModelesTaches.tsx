@@ -5,6 +5,7 @@ import { actionModeleTache } from "@/app/actions/parametres";
 import { Formulaire } from "@/components/ui/Formulaire";
 import { Badge, Carte, Champ } from "@/components/ui/primitives";
 import type { ValeurAttendue } from "@/lib/db/schema";
+import { REPERES } from "@/lib/reperes";
 
 export interface ModeleVue {
   id: number | null;
@@ -75,7 +76,14 @@ export function ModelesTaches({ modeles, postes, familles, peutEcrire }: { model
         <Champ label="Délai de remontée (min)"><input name="delaiRemonteeMin" className="input" inputMode="numeric" defaultValue={m.delaiRemonteeMin} disabled={!peutEcrire} /></Champ>
       </div>
       <Champ label="Jour du mois (mensuelle, vide = premier jour ouvert)"><input name="jourDuMois" className="input" inputMode="numeric" defaultValue={m.jourDuMois ?? ""} disabled={!peutEcrire} /></Champ>
-      <Champ label="Points à cocher (un par ligne, mot pour mot du manuel)"><textarea name="points" className="input" rows={4} defaultValue={m.points.join("\n")} disabled={!peutEcrire} /></Champ>
+      <Champ
+        label="Points à cocher (un par ligne, mot pour mot du manuel)"
+        aide={`Pour afficher l'info du jour sous un point, ajoutez un repère dans son texte : ${Object.entries(REPERES)
+          .map(([r, d]) => `{${r}} ${d}`)
+          .join(" ; ")}.`}
+      >
+        <textarea name="points" className="input" rows={4} defaultValue={m.points.join("\n")} disabled={!peutEcrire} />
+      </Champ>
       <div className="grid grid-cols-2 gap-2">
         <Champ label="Preuve">
           <select name="preuve" className="input" defaultValue={m.preuve} disabled={!peutEcrire}>

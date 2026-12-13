@@ -6,7 +6,9 @@ import { Badge, EnTete } from "@/components/ui/primitives";
 import { aLeDroit, dansPerimetre } from "@/lib/auth/droits";
 import { exigerSession } from "@/lib/auth/session";
 import { db, schema } from "@/lib/db";
-import { dateLongue, heureLocale, instantCourt } from "@/lib/dates";
+import { dateLongue, heureLocale, instantCourt, journeeExploitation } from "@/lib/dates";
+import { reperesDe, sansReperes } from "@/lib/reperes";
+import { infosDuJour } from "@/lib/services/infos-du-jour";
 import { chargerParametres, nombreDepuis } from "@/lib/services/parametres";
 import { photosDe } from "@/lib/services/photos";
 import { estTacheDuPoste, LIBELLE_STATUT, tache as chargerTache } from "@/lib/services/taches";
@@ -30,6 +32,16 @@ export default async function PageTache({ params }: { params: Promise<{ id: stri
     t.faiteParPersonneId ? db.select().from(schema.personnes).where(eq(schema.personnes.id, t.faiteParPersonneId)) : Promise.resolve([]),
     t.creeParPersonneId ? db.select().from(schema.personnes).where(eq(schema.personnes.id, t.creeParPersonneId)) : Promise.resolve([]),
   ]);
+  // Briefs : les repères des points ({previsionnel}, {ruptures}…) donnent l'info du jour à lire.
+  const ouverte = ["a_faire", "a_refaire", "en_retard", "bloquee"].includes(t.statut);
+  const reperes = t.points.flatMap(reperesDe);
+  const infos = ouverte && reperes.length > 0 && t.journee === journeeExploitation() ? await infosDuJour(reperes, t.journee, { tacheId: t.id }) : {};
+  const infosPoints = t.points.map((p) => {
+    const v = reperesDe(p)
+      .map((r) => infos[r])
+      .filter((x): x is string => !!x);
+    return v.length > 0 ? v.join("\n") : null;
+  });
   const photosPrenoms = new Map<number, string>();
   for (const ph of photos) {
     if (ph.personneId && !photosPrenoms.has(ph.personneId)) {
@@ -62,7 +74,8 @@ export default async function PageTache({ params }: { params: Promise<{ id: stri
           titre: t.titre,
           consigne: t.consigne,
           statut: t.statut,
-          points: t.points,
+          points: t.points.map(sansReperes),
+          infos: infosPoints,
           pointsCoches: t.pointsCoches,
           preuve: t.preuve,
           photosMin: t.photosMin,
